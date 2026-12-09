@@ -1,0 +1,16 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "rust-standards",
+  "description": "Architektur, Rust-Standards, Arbeitsweise und Skills für alle Rust-Repos von mbalzert1978",
+  "owner": {
+    "name": "mbalzert1978"
+  },
+  "plugins": [
+    {
+      "name": "rust-standards",
+      "description": "Kern mit Ports und Adaptern, Aufbau der Rust-Typen, Specs, ADRs, Fachsprache und die Rust-Skills",
+      "source": "./plugins/rust-standards",
+      "category": "development"
+    }
+  ]
+}

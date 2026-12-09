@@ -1,0 +1,10 @@
+{
+  "name": "rust-standards",
+  "description": "Kern mit Ports und Adaptern, Aufbau der Rust-Typen, Specs, ADRs, Fachsprache und die Rust-Skills",
+  "version": "0.1.0",
+  "author": {
+    "name": "mbalzert1978"
+  },
+  "repository": "https://github.com/mbalzert1978/rust-standards",
+  "license": "MIT"
+}
