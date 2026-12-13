@@ -1,35 +1,84 @@
-#!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.13"
+# dependencies = []
+# ///
 """Nur Klebstoff: liest die Argumente, ruft den Anwendungsfall, macht daraus den Exit-Code."""
 
-import argparse
 import sys
+from argparse import ArgumentParser
+from dataclasses import dataclass
+from enum import IntEnum
 from pathlib import Path
+from typing import Self
 
-from einrichtung import EinrichtungFehler, Klon, Projekt, RepoName, Ziel, einrichten
+from einrichtung import (
+    Eingabe,
+    Eingerichtet,
+    Fehler,
+    Klon,
+    Meldung,
+    NameUngueltig,
+    Projekt,
+    RepoName,
+    Ziel,
+    ZielLeer,
+    einrichten,
+)
 
 
-def argumente() -> argparse.Namespace:
+class Ende(IntEnum):
+    """Der Exit-Code."""
+
+    FERTIG = 0
+    FEHLGESCHLAGEN = 1
+
+
+@dataclass(frozen=True)
+class Argumente:
     """Die Argumente der Befehlszeile."""
-    parser = argparse.ArgumentParser(
-        description="Setzt Name und Ziel in einen frischen Klon von rust-vorlage ein."
-    )
-    parser.add_argument("--name", required=True, help="Name des Repos")
-    parser.add_argument("--ziel", required=True, help="was das Programm tut und für wen")
-    parser.add_argument("--repo", type=Path, default=Path(), help="Ordner des Klons")
-    return parser.parse_args()
+
+    name: Eingabe
+    ziel: Eingabe
+    klon: Klon
+
+    @classmethod
+    def new(cls) -> Self:
+        """Liest sie mit argparse."""
+        parser = ArgumentParser(
+            description="Setzt Name und Ziel in einen frischen Klon von rust-vorlage ein."
+        )
+        parser.add_argument("--name", type=Eingabe.new, required=True, help="Name in snake_case")
+        parser.add_argument("--ziel", type=Eingabe.new, required=True, help="was und für wen")
+        parser.add_argument("--repo", type=Path, default=Path(), help="Ordner des Klons")
+        werte = parser.parse_args()
+        return cls(werte.name, werte.ziel, Klon(werte.repo))
 
 
-def main() -> int:
-    """Verdrahtet Klon und Anwendungsfall."""
-    args = argumente()
-    try:
-        projekt = Projekt(RepoName(args.name), Ziel(args.ziel))
-        geschrieben = einrichten(projekt, Klon(args.repo))
-    except EinrichtungFehler as fehler:
-        print(f"Fehler: {fehler}", file=sys.stderr)
-        return 1
-    print("Geschrieben: " + ", ".join(geschrieben))
-    return 0
+def ausfuehren(argumente: Argumente) -> Eingerichtet | Fehler:
+    """Baut das Projekt und richtet den Klon ein."""
+    match RepoName.new(argumente.name):
+        case NameUngueltig() as fehler:
+            return fehler
+        case name:
+            pass
+    match Ziel.new(argumente.ziel):
+        case ZielLeer() as fehler_im_ziel:
+            return fehler_im_ziel
+        case ziel:
+            return einrichten(Projekt.new(name, ziel), argumente.klon)
+
+
+def main() -> Ende:
+    """Zeigt das Ergebnis."""
+    ergebnis = ausfuehren(Argumente.new())
+    satz = Meldung.zu(ergebnis).text
+    match ergebnis:
+        case Eingerichtet():
+            print(satz)
+            return Ende.FERTIG
+        case _:
+            print(f"Fehler: {satz}", file=sys.stderr)
+            return Ende.FEHLGESCHLAGEN
 
 
 if __name__ == "__main__":

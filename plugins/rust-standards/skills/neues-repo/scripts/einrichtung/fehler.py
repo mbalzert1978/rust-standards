@@ -1,42 +1,101 @@
-"""Was beim Einrichten scheitern kann, eine Klasse je Fall."""
+"""Was beim Einrichten scheitern kann, als Union mit einem Record je Fall."""
+
+from dataclasses import dataclass
+from enum import Enum, auto
+from typing import Self
+
+from .eingabe import Eingabe
+from .platzhalter import Platzhalter
+from .vorlagendatei import Vorlagendatei
 
 
-class EinrichtungFehler(Exception):
-    """Gemeinsame Basis aller Fälle."""
+class Namensgrund(Enum):
+    """Warum ein Name nicht geht."""
+
+    KEIN_SNAKE_CASE = auto()
+    VERGEBEN = auto()
 
 
-class NameUngueltig(EinrichtungFehler):
-    """Der Name taugt nicht als Name eines Repos und einer Crate."""
+class Fundlage(Enum):
+    """Wie ein Platzhalter vorliegt, der genau einmal da sein müsste."""
 
-    def __init__(self, name: str, grund: str) -> None:
-        super().__init__(f"Name {name!r} geht nicht: {grund}")
+    FEHLT = auto()
+    MEHRFACH = auto()
 
 
-class ZielLeer(EinrichtungFehler):
+@dataclass(frozen=True)
+class Ursache:
+    """Die Meldung des Systems."""
+
+    text: str
+
+    @classmethod
+    def new(cls, text: str) -> Self:
+        """Übernimmt die Meldung unverändert."""
+        return cls(text)
+
+
+@dataclass(frozen=True)
+class NameUngueltig:
+    """Die Eingabe taugt nicht als Name eines Repos und einer Crate."""
+
+    eingabe: Eingabe
+    grund: Namensgrund
+
+    @classmethod
+    def new(cls, eingabe: Eingabe, grund: Namensgrund) -> Self:
+        """Die abgelehnte Eingabe und der Grund."""
+        return cls(eingabe, grund)
+
+
+@dataclass(frozen=True)
+class ZielLeer:
     """Das Ziel enthält keinen Text."""
 
-    def __init__(self) -> None:
-        super().__init__("Das Ziel ist leer")
+    @classmethod
+    def new(cls) -> Self:
+        """Der Fall trägt keine Daten."""
+        return cls()
 
 
-class PlatzhalterUnklar(EinrichtungFehler):
+@dataclass(frozen=True)
+class PlatzhalterUnklar:
     """Ein Platzhalter steht nicht genau einmal in seiner Datei."""
 
-    def __init__(self, datei: str, platzhalter: str, treffer: int) -> None:
-        super().__init__(
-            f"{datei}: Platzhalter für {platzhalter} {treffer}-mal gefunden, erwartet genau einmal"
-        )
+    datei: Vorlagendatei
+    platzhalter: Platzhalter
+    lage: Fundlage
+
+    @classmethod
+    def new(cls, datei: Vorlagendatei, platzhalter: Platzhalter, lage: Fundlage) -> Self:
+        """Welcher Platzhalter wo und wie."""
+        return cls(datei, platzhalter, lage)
 
 
-class DateiUnlesbar(EinrichtungFehler):
-    """Eine Datei der Vorlage fehlt oder lässt sich nicht lesen."""
+@dataclass(frozen=True)
+class DateiUnlesbar:
+    """Eine Datei fehlt oder lässt sich nicht lesen."""
 
-    def __init__(self, datei: str, ursache: str) -> None:
-        super().__init__(f"{datei} ist nicht lesbar: {ursache}")
+    datei: Vorlagendatei
+    ursache: Ursache
+
+    @classmethod
+    def new(cls, datei: Vorlagendatei, ursache: Ursache) -> Self:
+        """Welche Datei und warum."""
+        return cls(datei, ursache)
 
 
-class DateiNichtGeschrieben(EinrichtungFehler):
+@dataclass(frozen=True)
+class DateiNichtGeschrieben:
     """Eine Datei ließ sich nicht schreiben."""
 
-    def __init__(self, datei: str, ursache: str) -> None:
-        super().__init__(f"{datei} wurde nicht geschrieben: {ursache}")
+    datei: Vorlagendatei
+    ursache: Ursache
+
+    @classmethod
+    def new(cls, datei: Vorlagendatei, ursache: Ursache) -> Self:
+        """Welche Datei und warum."""
+        return cls(datei, ursache)
+
+
+type Fehler = NameUngueltig | ZielLeer | PlatzhalterUnklar | DateiUnlesbar | DateiNichtGeschrieben

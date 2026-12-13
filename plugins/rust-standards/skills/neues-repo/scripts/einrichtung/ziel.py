@@ -1,7 +1,9 @@
 """Das Ziel eines Projekts."""
 
 from dataclasses import dataclass
+from typing import Self
 
+from .eingabe import Eingabe
 from .fehler import ZielLeer
 
 
@@ -11,8 +13,8 @@ class Ziel:
 
     text: str
 
-    def __post_init__(self) -> None:
-        absatz = " ".join(self.text.split())
-        if not absatz:
-            raise ZielLeer
-        object.__setattr__(self, "text", absatz)
+    @classmethod
+    def new(cls, eingabe: Eingabe) -> Self | ZielLeer:
+        """Fasst die Eingabe zu einem Absatz zusammen."""
+        absatz = " ".join(eingabe.text.split())
+        return cls(absatz) if absatz else ZielLeer.new()

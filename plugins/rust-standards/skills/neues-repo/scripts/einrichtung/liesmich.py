@@ -1,8 +1,7 @@
 """Die README des neuen Repos; sie ersetzt die der Vorlage ganz."""
 
+from .dateitext import Dateitext
 from .projekt import Projekt
-
-DATEI = "README.md"
 
 _TEXT = """\
 # {name}
@@ -20,6 +19,6 @@ Alle Befehle: `make help`. Regeln und Aufbau: `CLAUDE.md`. Begriffe: `CONTEXT.md
 """
 
 
-def liesmich(projekt: Projekt) -> str:
+def liesmich(projekt: Projekt) -> Dateitext:
     """Der Text der README für dieses Projekt."""
-    return _TEXT.format(name=projekt.name.text, ziel=projekt.ziel.text)
+    return Dateitext.aus_text(_TEXT.format(name=projekt.name.text, ziel=projekt.ziel.text))

@@ -12,7 +12,8 @@ Was das Programm im Einzelnen können soll, klärt der Mensch danach im neuen Re
 
 Nimm, was der Mensch schon gesagt hat, und frag nur nach dem Rest, alles in einer Nachricht:
 
-- **Name** des Repos: Kleinbuchstaben, Ziffern, Bindestriche.
+- **Name** des Repos in `snake_case`, etwa `mein_projekt`. Einen anders geschriebenen Namen schreibst du
+  um und zeigst ihn so.
 - **Ziel**: Was tut das Programm, und für wen?
 
 Bleibt das Ziel grob, ist das in Ordnung. Frag nicht nach Technik, Umfang, Rollen oder Sonderfällen.
@@ -28,7 +29,7 @@ warte auf ein Ja:
 
 ## 2. Anlegen
 
-Prüf zuerst, dass `gh auth status` klappt, dass `cargo`, `make` und `python3` da sind und dass es den
+Prüf zuerst, dass `gh auth status` klappt, dass `cargo`, `make` und `uv` da sind und dass es den
 Ordner `<name>` noch nicht gibt. Fehlt etwas, sag es und halte an, bevor auf GitHub etwas entsteht.
 
 ```sh
@@ -48,7 +49,7 @@ Im neuen Klon:
 ```sh
 git switch -c einrichtung
 make hooks
-python3 "${CLAUDE_SKILL_DIR}/scripts/einsetzen.py" --name <name> --ziel '<Zieltext>'
+uv run --script "${CLAUDE_SKILL_DIR}/scripts/einsetzen.py" --name <name> --ziel '<Zieltext>'
 ```
 
 Die einfachen Anführungszeichen schützen `$` und Backticks im Zieltext vor der Shell; ein `'` darin

@@ -1,33 +1,24 @@
-"""Welche Dateien der Vorlage Platzhalter tragen und was an deren Stelle kommt."""
+"""Welche Platzhalter die Dokumente und Manifeste der Vorlage tragen."""
 
-import re
-from collections.abc import Callable, Mapping
-from types import MappingProxyType
-
-from .platzhalter import Platzhalter
+from .ersetzung import Ersetzung
+from .platzhalter import GanzeZeile, Zeilenanfang
 from .projekt import Projekt
+from .textstueck import Textstueck
+from .zeile import Zeile
 
-Fuellung = Callable[[str, str, Projekt], str]
-
-_TITEL = Platzhalter("den Titel", re.compile(r"\A# <Projekt>$", re.MULTILINE))
-_ZIEL = Platzhalter("das Ziel", re.compile(r"^<Ein bis drei Sätze: [^>]*>", re.MULTILINE))
-_CRATE = Platzhalter("die Crate", re.compile(r'^name = "rust-vorlage"$', re.MULTILINE))
-
-
-def _dokument(datei: str, text: str, projekt: Projekt) -> str:
-    mit_titel = _TITEL.ersetzen(datei, text, f"# {projekt.name.text}")
-    return _ZIEL.ersetzen(datei, mit_titel, projekt.ziel.text)
+_TITEL = GanzeZeile.new(Zeile.new("# <Projekt>"))
+_ZIEL = Zeilenanfang.new(Textstueck.new("<Ein bis drei Sätze: "), Textstueck.new(">"))
+_CRATE = GanzeZeile.new(Zeile.new('name = "rust-vorlage"'))
 
 
-def _manifest(datei: str, text: str, projekt: Projekt) -> str:
-    return _CRATE.ersetzen(datei, text, f'name = "{projekt.name.text}"')
+def im_dokument(projekt: Projekt) -> tuple[Ersetzung, ...]:
+    """Titel und Ziel in `CLAUDE.md` und `CONTEXT.md`."""
+    return (
+        Ersetzung.new(_TITEL, Textstueck.new(f"# {projekt.name.text}")),
+        Ersetzung.new(_ZIEL, Textstueck.new(projekt.ziel.text)),
+    )
 
 
-FUELLUNGEN: Mapping[str, Fuellung] = MappingProxyType(
-    {
-        "CLAUDE.md": _dokument,
-        "CONTEXT.md": _dokument,
-        "Cargo.toml": _manifest,
-        "Cargo.lock": _manifest,
-    }
-)
+def im_manifest(projekt: Projekt) -> tuple[Ersetzung, ...]:
+    """Name der Crate in `Cargo.toml` und `Cargo.lock`."""
+    return (Ersetzung.new(_CRATE, Textstueck.new(f'name = "{projekt.name.text}"')),)

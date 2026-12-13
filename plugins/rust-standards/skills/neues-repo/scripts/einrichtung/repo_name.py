@@ -1,14 +1,17 @@
 """Der Name eines Repos, der zugleich Name der Crate ist."""
 
-import re
 from dataclasses import dataclass
+from string import ascii_lowercase, digits
+from typing import Self
 
-from .fehler import NameUngueltig
+from .eingabe import Eingabe
+from .fehler import Namensgrund, NameUngueltig
 
-_FORM = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*")
+_BUCHSTABEN = frozenset(ascii_lowercase)
+_ZEICHEN = _BUCHSTABEN | frozenset(digits)
 
-_CRATES_DER_VORLAGE = frozenset({"io", "kern", "rust-vorlage"})
-_CRATES_VON_RUST = frozenset({"alloc", "core", "proc-macro", "std", "test"})
+_CRATES_DER_VORLAGE = frozenset({"io", "kern"})
+_CRATES_VON_RUST = frozenset({"alloc", "core", "proc_macro", "std", "test"})
 _ORDNER_VON_CARGO = frozenset({"build", "deps", "examples", "incremental"})
 # fmt: off
 _SCHLUESSELWOERTER = frozenset(
@@ -26,15 +29,17 @@ _VERGEBEN = _CRATES_DER_VORLAGE | _CRATES_VON_RUST | _ORDNER_VON_CARGO | _SCHLUE
 
 @dataclass(frozen=True)
 class RepoName:
-    """Kleinbuchstaben, Ziffern und Bindestriche, von Vorlage und Rust nicht belegt."""
+    """Ein Name in snake_case, von Vorlage, Rust und Cargo nicht belegt."""
 
     text: str
 
-    def __post_init__(self) -> None:
-        if not _FORM.fullmatch(self.text):
-            raise NameUngueltig(
-                self.text,
-                "nur Kleinbuchstaben, Ziffern und einzelne Bindestriche, Buchstabe zuerst",
-            )
-        if self.text in _VERGEBEN:
-            raise NameUngueltig(self.text, "Vorlage, Rust oder Cargo benutzen ihn schon")
+    @classmethod
+    def new(cls, eingabe: Eingabe) -> Self | NameUngueltig:
+        """Prüft Form und Belegung."""
+        woerter = eingabe.text.split("_")
+        beginnt_mit_buchstabe = eingabe.text[:1] in _BUCHSTABEN
+        if not beginnt_mit_buchstabe or not all(w and _ZEICHEN.issuperset(w) for w in woerter):
+            return NameUngueltig.new(eingabe, Namensgrund.KEIN_SNAKE_CASE)
+        if eingabe.text in _VERGEBEN:
+            return NameUngueltig.new(eingabe, Namensgrund.VERGEBEN)
+        return cls(eingabe.text)
