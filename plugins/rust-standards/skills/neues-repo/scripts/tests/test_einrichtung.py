@@ -1,13 +1,11 @@
-"""Tests des Anwendungsfalls mit einer Ablage im Speicher."""
+"""Tests der Einrichtung: Regeln und Anwendungsfall im Speicher, der Adapter mit Dateien."""
 
-import sys
-import tempfile
-import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import pytest
 
 from einrichtung import (
+    AufrufFehler,
     DateiLeer,
     Eingerichtet,
     Fundlage,
@@ -65,6 +63,13 @@ class Speicher:
         return Geschrieben.GESCHRIEBEN
 
 
+def liesmich(text: str) -> Textdatei:
+    """Eine gültige README."""
+    textdatei = Textdatei.new(Vorlagendatei.README, text)
+    assert isinstance(textdatei, Textdatei)
+    return textdatei
+
+
 def projekt(ziel: str = "Zählt Äpfel.") -> Projekt:
     """Ein gültiges Projekt."""
     name, geprueft = RepoName.new("obst_zaehler"), Ziel.new(ziel)
@@ -73,126 +78,262 @@ def projekt(ziel: str = "Zählt Äpfel.") -> Projekt:
     return Projekt.new(name, geprueft)
 
 
-class Einrichten(unittest.TestCase):
-    """Der Anwendungsfall."""
+def test_name_und_ziel_stehen_in_allen_dateien() -> None:
+    # Given
+    speicher = Speicher(VORLAGE)
+    dokument = "# obst_zaehler\n\nZählt Äpfel. Sei knapp.\n\n## Regeln\n"
+    manifest = '[package]\nname = "obst_zaehler"\nversion = "0.1.0"\n'
 
-    def test_name_und_ziel_stehen_in_allen_dateien(self) -> None:
-        speicher = Speicher(VORLAGE)
-        self.assertIs(einrichten(projekt(), speicher), Eingerichtet.EINGERICHTET)
-        dokument = "# obst_zaehler\n\nZählt Äpfel. Sei knapp.\n\n## Regeln\n"
-        manifest = '[package]\nname = "obst_zaehler"\nversion = "0.1.0"\n'
-        self.assertEqual(speicher.dateien[Vorlagendatei.CLAUDE], dokument)
-        self.assertEqual(speicher.dateien[Vorlagendatei.CONTEXT], dokument)
-        self.assertEqual(speicher.dateien[Vorlagendatei.CARGO_TOML], manifest)
-        self.assertEqual(speicher.dateien[Vorlagendatei.CARGO_LOCK], manifest)
-        self.assertIn("# obst_zaehler\n\nZählt Äpfel.\n", speicher.dateien[Vorlagendatei.README])
+    # When
+    ergebnis = einrichten(projekt("Zählt Äpfel."), speicher)
 
-    def test_sonderzeichen_im_ziel_bleiben_wie_sie_sind(self) -> None:
-        speicher = Speicher(VORLAGE)
-        ziel = r'Zählt "A" & \1 {name} <b> $HOME'
-        einrichten(projekt(ziel), speicher)
-        for datei in (Vorlagendatei.CLAUDE, Vorlagendatei.CONTEXT, Vorlagendatei.README):
-            self.assertIn(ziel, speicher.dateien[datei])
-
-    def test_geaenderte_vorlage_laesst_alles_unveraendert(self) -> None:
-        lock, context = Vorlagendatei.CARGO_LOCK, Vorlagendatei.CONTEXT
-        crate, ziel = Platzhalter.CRATE, Platzhalter.ZIEL
-        ohne_ende = "# <Projekt>\n<Ein bis drei Sätze: offen\n"
-        faelle = (
-            ('name = "rust-vorlage-neu"\n', PlatzhalterFehler.new(lock, crate, Fundlage.FEHLT)),
-            (MANIFEST * 2, PlatzhalterFehler.new(lock, crate, Fundlage.MEHRFACH)),
-            (ohne_ende, PlatzhalterFehler.new(context, ziel, Fundlage.FEHLT)),
-            (" \n", DateiLeer.new(context)),
-        )
-        for text, erwartet in faelle:
-            with self.subTest(erwartet):
-                vorher = {**VORLAGE, erwartet.datei: text}
-                speicher = Speicher(vorher)
-                self.assertEqual(einrichten(projekt(), speicher), erwartet)
-                self.assertEqual(speicher.dateien, vorher)
-
-    def test_zweiter_lauf_scheitert(self) -> None:
-        speicher = Speicher(VORLAGE)
-        einrichten(projekt(), speicher)
-        self.assertIsInstance(einrichten(projekt(), speicher), PlatzhalterFehler)
-
-    def test_fehler_der_ablage_kommen_zurueck(self) -> None:
-        self.assertEqual(
-            einrichten(projekt(), Speicher({})), LeseFehler.new(Vorlagendatei.CLAUDE, URSACHE)
-        )
-        self.assertEqual(
-            einrichten(projekt(), Speicher(VORLAGE, frozenset({Vorlagendatei.README}))),
-            SchreibFehler.new(Vorlagendatei.README, URSACHE),
-        )
+    # Then
+    assert ergebnis is Eingerichtet.EINGERICHTET
+    assert speicher.dateien[Vorlagendatei.CLAUDE] == dokument
+    assert speicher.dateien[Vorlagendatei.CONTEXT] == dokument
+    assert speicher.dateien[Vorlagendatei.CARGO_TOML] == manifest
+    assert speicher.dateien[Vorlagendatei.CARGO_LOCK] == manifest
+    assert "# obst_zaehler\n\nZählt Äpfel.\n" in speicher.dateien[Vorlagendatei.README]
 
 
-class Invarianten(unittest.TestCase):
-    """Was `new` zulässt."""
+@pytest.mark.parametrize(
+    "datei", [Vorlagendatei.CLAUDE, Vorlagendatei.CONTEXT, Vorlagendatei.README]
+)
+def test_sonderzeichen_im_ziel_bleiben_wie_sie_sind(datei: Vorlagendatei) -> None:
+    # Given
+    speicher = Speicher(VORLAGE)
+    ziel = r'Zählt "A" & \1 {name} <b> $HOME'
 
-    def test_gueltige_namen(self) -> None:
-        for name in ("a", "proxy_rs", "v2_api", "x_1"):
-            with self.subTest(name):
-                self.assertIsInstance(RepoName.new(name), RepoName)
+    # When
+    einrichten(projekt(ziel), speicher)
 
-    def test_kein_snake_case(self) -> None:
-        for name in ("", "Foo", "proxy-rs", "_x", "x_", "a__b", "2x", "x\n", "äpfel", "a b"):
-            with self.subTest(name):
-                self.assertIs(RepoName.new(name), NameFehler.KEIN_SNAKE_CASE)
-
-    def test_vergebene_namen(self) -> None:
-        for name in ("kern", "io", "test", "proc_macro", "fn"):
-            with self.subTest(name):
-                self.assertIs(RepoName.new(name), NameFehler.VERGEBEN)
-
-    def test_ziel_wird_ein_absatz(self) -> None:
-        ziel = Ziel.new("  Zählt\n  Äpfel \U0001f469‍\U0001f33e. ")
-        assert isinstance(ziel, Ziel)
-        self.assertEqual(ziel.text, "Zählt Äpfel \U0001f469‍\U0001f33e.")
-
-    def test_ungueltige_ziele(self) -> None:
-        self.assertIs(Ziel.new(" \n "), ZielFehler.LEER)
-        for text in ("a\x00b", "a\x1b[0m", "a\udcff"):
-            with self.subTest(repr(text)):
-                self.assertIs(Ziel.new(text), ZielFehler.STEUERZEICHEN)
-
-    def test_ursache_ist_nie_leer(self) -> None:
-        self.assertEqual(Ursache.new(OSError()).text, "OSError: ")
+    # Then
+    assert ziel in speicher.dateien[datei]
 
 
-class KlonAufDerPlatte(unittest.TestCase):
-    """Der Adapter."""
+@pytest.mark.parametrize(
+    ("text", "erwartet"),
+    [
+        pytest.param(
+            'name = "rust-vorlage-neu"\n',
+            PlatzhalterFehler.new(Vorlagendatei.CARGO_LOCK, Platzhalter.CRATE, Fundlage.FEHLT),
+            id="crate_fehlt",
+        ),
+        pytest.param(
+            MANIFEST * 2,
+            PlatzhalterFehler.new(Vorlagendatei.CARGO_LOCK, Platzhalter.CRATE, Fundlage.MEHRFACH),
+            id="crate_mehrfach",
+        ),
+        pytest.param(
+            "# <Projekt>\n<Ein bis drei Sätze: offen\n",
+            PlatzhalterFehler.new(Vorlagendatei.CONTEXT, Platzhalter.ZIEL, Fundlage.FEHLT),
+            id="ziel_ohne_ende",
+        ),
+        pytest.param(" \n", DateiLeer.new(Vorlagendatei.CONTEXT), id="datei_leer"),
+    ],
+)
+def test_geaenderte_vorlage_laesst_alles_unveraendert(
+    text: str, erwartet: PlatzhalterFehler | DateiLeer
+) -> None:
+    # Given
+    vorher = {**VORLAGE, erwartet.datei: text}
+    speicher = Speicher(vorher)
 
-    def test_schreiben_und_lesen(self) -> None:
-        with tempfile.TemporaryDirectory() as ordner:
-            klon, textdatei = Klon(Path(ordner)), Textdatei.new(Vorlagendatei.README, "Äpfel\n")
-            assert isinstance(textdatei, Textdatei)
-            self.assertIs(klon.schreiben(textdatei), Geschrieben.GESCHRIEBEN)
-            self.assertEqual(klon.lesen(Vorlagendatei.README), textdatei)
+    # When
+    ergebnis = einrichten(projekt(), speicher)
 
-    def test_fehler_der_platte_werden_werte(self) -> None:
-        with tempfile.TemporaryDirectory() as ordner:
-            klon, textdatei = Klon(Path(ordner) / "x"), Textdatei.new(Vorlagendatei.README, "A")
-            assert isinstance(textdatei, Textdatei)
-            self.assertIsInstance(klon.lesen(Vorlagendatei.README), LeseFehler)
-            self.assertIsInstance(klon.schreiben(textdatei), SchreibFehler)
-
-    def test_kein_utf8_ist_ein_lesefehler(self) -> None:
-        with tempfile.TemporaryDirectory() as ordner:
-            (Path(ordner) / "README.md").write_bytes(b"\xff\xfe")
-            self.assertIsInstance(Klon(Path(ordner)).lesen(Vorlagendatei.README), LeseFehler)
+    # Then
+    assert ergebnis == erwartet
+    assert speicher.dateien == vorher
 
 
-class Wortlaut(unittest.TestCase):
-    """Die Meldungen."""
+def test_zweiter_lauf_scheitert() -> None:
+    # Given
+    speicher = Speicher(VORLAGE)
+    einrichten(projekt(), speicher)
 
-    def test_jeder_fehler_hat_einen_wortlaut(self) -> None:
-        datei = Vorlagendatei.CLAUDE
-        lagen = [PlatzhalterFehler.new(datei, Platzhalter.TITEL, lage) for lage in Fundlage]
-        for fehler in (*NameFehler, *ZielFehler, *lagen, DateiLeer.new(datei)):
-            with self.subTest(fehler):
-                self.assertTrue(Meldung.new(fehler).text)
-        self.assertEqual(Meldung.new(lagen[0]).text, "CLAUDE.md: Platzhalter '# <Projekt>' fehlt")
+    # When
+    ergebnis = einrichten(projekt(), speicher)
+
+    # Then
+    assert isinstance(ergebnis, PlatzhalterFehler)
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_lesefehler_der_ablage_kommt_zurueck() -> None:
+    # Given
+    speicher = Speicher({})
+
+    # When
+    ergebnis = einrichten(projekt(), speicher)
+
+    # Then
+    assert ergebnis == LeseFehler.new(Vorlagendatei.CLAUDE, URSACHE)
+
+
+def test_schreibfehler_der_ablage_kommt_zurueck() -> None:
+    # Given
+    speicher = Speicher(VORLAGE, gesperrt=frozenset({Vorlagendatei.README}))
+
+    # When
+    ergebnis = einrichten(projekt(), speicher)
+
+    # Then
+    assert ergebnis == SchreibFehler.new(Vorlagendatei.README, URSACHE)
+
+
+@pytest.mark.parametrize("eingabe", ["a", "proxy_rs", "v2_api", "x_1"])
+def test_snake_case_ist_ein_gueltiger_name(eingabe: str) -> None:
+    # Given: eingabe
+
+    # When
+    name = RepoName.new(eingabe)
+
+    # Then
+    assert isinstance(name, RepoName)
+
+
+@pytest.mark.parametrize(
+    "eingabe", ["", "Foo", "proxy-rs", "_x", "x_", "a__b", "2x", "x\n", "äpfel", "a b"]
+)
+def test_name_ohne_snake_case_scheitert(eingabe: str) -> None:
+    # Given: eingabe
+
+    # When
+    name = RepoName.new(eingabe)
+
+    # Then
+    assert name is NameFehler.KEIN_SNAKE_CASE
+
+
+@pytest.mark.parametrize("eingabe", ["kern", "io", "test", "proc_macro", "fn"])
+def test_vergebener_name_scheitert(eingabe: str) -> None:
+    # Given: eingabe
+
+    # When
+    name = RepoName.new(eingabe)
+
+    # Then
+    assert name is NameFehler.VERGEBEN
+
+
+def test_ziel_wird_ein_absatz() -> None:
+    # Given
+    eingabe = "  Zählt\n  Äpfel \U0001f469‍\U0001f33e. "
+
+    # When
+    ziel = Ziel.new(eingabe)
+
+    # Then
+    assert isinstance(ziel, Ziel)
+    assert ziel.text == "Zählt Äpfel \U0001f469‍\U0001f33e."
+
+
+@pytest.mark.parametrize(
+    ("eingabe", "erwartet"),
+    [
+        pytest.param(" \n ", ZielFehler.LEER, id="leer"),
+        pytest.param("a\x00b", ZielFehler.STEUERZEICHEN, id="null"),
+        pytest.param("a\x1b[0m", ZielFehler.STEUERZEICHEN, id="escape"),
+        pytest.param("a\udcff", ZielFehler.STEUERZEICHEN, id="surrogat"),
+    ],
+)
+def test_ungueltiges_ziel_scheitert(eingabe: str, erwartet: ZielFehler) -> None:
+    # Given: eingabe
+
+    # When
+    ziel = Ziel.new(eingabe)
+
+    # Then
+    assert ziel is erwartet
+
+
+def test_ursache_ist_nie_leer() -> None:
+    # Given
+    ohne_text = OSError()
+
+    # When
+    ursache = Ursache.new(ohne_text)
+
+    # Then
+    assert ursache.text == "OSError: "
+
+
+def test_klon_liest_was_er_geschrieben_hat(tmp_path: Path) -> None:
+    # Given
+    klon, textdatei = Klon(tmp_path), liesmich("Äpfel\n")
+
+    # When
+    geschrieben = klon.schreiben(textdatei)
+
+    # Then
+    assert geschrieben is Geschrieben.GESCHRIEBEN
+    assert klon.lesen(Vorlagendatei.README) == textdatei
+
+
+def test_fehlende_datei_ist_ein_lesefehler(tmp_path: Path) -> None:
+    # Given
+    klon = Klon(tmp_path / "fehlt")
+
+    # When
+    ergebnis = klon.lesen(Vorlagendatei.README)
+
+    # Then
+    assert isinstance(ergebnis, LeseFehler)
+
+
+def test_fehlender_ordner_ist_ein_schreibfehler(tmp_path: Path) -> None:
+    # Given
+    klon = Klon(tmp_path / "fehlt")
+
+    # When
+    ergebnis = klon.schreiben(liesmich("A"))
+
+    # Then
+    assert isinstance(ergebnis, SchreibFehler)
+
+
+def test_kein_utf8_ist_ein_lesefehler(tmp_path: Path) -> None:
+    # Given
+    (tmp_path / "README.md").write_bytes(b"\xff\xfe")
+
+    # When
+    ergebnis = Klon(tmp_path).lesen(Vorlagendatei.README)
+
+    # Then
+    assert isinstance(ergebnis, LeseFehler)
+
+
+@pytest.mark.parametrize(
+    "fehler",
+    [
+        *NameFehler,
+        *ZielFehler,
+        *(
+            PlatzhalterFehler.new(Vorlagendatei.CLAUDE, Platzhalter.TITEL, lage)
+            for lage in Fundlage
+        ),
+        DateiLeer.new(Vorlagendatei.CLAUDE),
+        LeseFehler.new(Vorlagendatei.CLAUDE, URSACHE),
+        SchreibFehler.new(Vorlagendatei.CLAUDE, URSACHE),
+    ],
+    ids=repr,
+)
+def test_jeder_fehler_hat_einen_wortlaut(fehler: AufrufFehler) -> None:
+    # Given: fehler
+
+    # When
+    meldung = Meldung.new(fehler)
+
+    # Then
+    assert meldung.text
+
+
+def test_meldung_nennt_datei_und_platzhalter() -> None:
+    # Given
+    fehler = PlatzhalterFehler.new(Vorlagendatei.CLAUDE, Platzhalter.TITEL, Fundlage.FEHLT)
+
+    # When
+    meldung = Meldung.new(fehler)
+
+    # Then
+    assert meldung.text == "CLAUDE.md: Platzhalter '# <Projekt>' fehlt"

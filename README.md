@@ -61,4 +61,8 @@ dieses Repos.
 plugins/rust-standards/
   .claude-plugin/plugin.json
   skills/<name>/SKILL.md
+pytest.ini
 ```
+
+Die Python-Skripte der Skills haben Tests (pytest, Aufbau Given / When / Then). Start im
+Wurzelordner: `uvx --python 3.13 pytest`.

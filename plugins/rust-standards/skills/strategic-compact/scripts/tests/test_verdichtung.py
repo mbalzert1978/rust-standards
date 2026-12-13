@@ -2,13 +2,11 @@
 
 import json
 import os
-import sys
-import tempfile
 import time
-import unittest
+from collections.abc import Callable
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import pytest
 
 from verdichtung.aufruf_regel import aufrufhinweis
 from verdichtung.aufrufe import Aufrufe
@@ -49,145 +47,328 @@ def antwort(menge: int, modell: str = "claude") -> str:
     return json.dumps({"message": {"model": modell, "usage": {"input_tokens": menge}}})
 
 
-class Invarianten(unittest.TestCase):
-    """Was `new` zulässt."""
-
-    def test_zahlen_haben_grenzen(self) -> None:
-        for fabrik in (Tokens.new, Aufrufe.new, Tage.new):
-            self.assertIs(fabrik(0), ZahlFehler.ZU_KLEIN)
-            self.assertIs(fabrik(10**10), ZahlFehler.ZU_GROSS)
-
-    def test_aufrufe_beginnen_an_der_obergrenze_neu(self) -> None:
-        self.assertEqual(aufrufe(1_000_000).naechster(), Aufrufe.erster())
-
-    def test_sitzung_ist_sicher_im_dateinamen(self) -> None:
-        sitzung = Sitzung.new("../a b/ä-1_x")
-        assert isinstance(sitzung, Sitzung)
-        self.assertEqual(sitzung.kennung, "ab-1_x")
-        self.assertIs(Sitzung.new("../"), SitzungFehler.OHNE_KENNUNG)
+def lauf(ordner: Path, *zeilen: str, zustand: Path | None = None) -> Bilanz:
+    """Ein Aufruf mit diesem Transkript und den Vorgaben."""
+    transkript = ordner / "transkript.jsonl"
+    transkript.write_text("\n".join(zeilen))
+    sitzung = Sitzung.new("test")
+    assert isinstance(sitzung, Sitzung)
+    return erinnern(
+        Transkript(transkript),
+        Zustandsdateien(zustand or ordner, sitzung),
+        einstellungen_lesen({}, KeinJson.KEIN_JSON),
+    )
 
 
-class Formate(unittest.TestCase):
-    """Was von draußen kommt."""
+@pytest.mark.parametrize(
+    ("zahl", "erwartet"), [(0, ZahlFehler.ZU_KLEIN), (10**10, ZahlFehler.ZU_GROSS)]
+)
+@pytest.mark.parametrize("fabrik", [Tokens.new, Aufrufe.new, Tage.new])
+def test_zahl_ausserhalb_der_grenzen_scheitert(
+    fabrik: Callable[[int], object], zahl: int, erwartet: ZahlFehler
+) -> None:
+    # Given: fabrik, zahl
 
-    def test_umgebung_vor_datei_vor_vorgabe(self) -> None:
-        datei = json_lesen('{"compact_threshold": 7, "compact_state_ttl_days": "kaputt"}')
-        self.assertEqual(einstellungen_lesen({}, datei).aufrufe.schwelle, aufrufe(7))
-        self.assertEqual(einstellungen_lesen({}, datei).aufbewahrung, Tage.aufbewahrung())
-        gesetzt = einstellungen_lesen({"COMPACT_THRESHOLD": "9"}, datei)
-        self.assertEqual(gesetzt.aufrufe.schwelle, aufrufe(9))
-        for ungueltig in ("", "0", "-1", "x", "10001", "9" * 5000):
-            with self.subTest(ungueltig[:6]):
-                gelesen = einstellungen_lesen({"COMPACT_THRESHOLD": ungueltig}, datei)
-                self.assertEqual(gelesen.aufrufe.schwelle, aufrufe(7))
+    # When
+    ergebnis = fabrik(zahl)
 
-    def test_null_schaltet_die_kontextschwelle_ab(self) -> None:
-        gelesen = einstellungen_lesen({"COMPACT_CONTEXT_THRESHOLD": "0"}, KeinJson.KEIN_JSON)
-        for fenster in Kontextfenster:
-            self.assertIs(gelesen.kontext.schwelle(fenster), Aus.AUS)
-
-    def test_zeile_des_transkripts(self) -> None:
-        verbrauch = {"input_tokens": 1, "cache_read_input_tokens": 2}
-        ohne_angabe = Kontextstand.new(tokens(3), Modellart.OHNE_ANGABE)
-        gross = Kontextstand.new(tokens(3), Modellart.MIT_GROSSEM_FENSTER)
-        self.assertEqual(stand_aus_zeile(json.dumps({"usage": verbrauch})), ohne_angabe)
-        self.assertEqual(
-            stand_aus_zeile(json.dumps({"usage": verbrauch, "model": "opus[1M]"})), gross
-        )
-        for zeile in ("", "{", "[]", "null", '{"usage": 1}', '{"usage": {}}', "[" * 100_000):
-            with self.subTest(zeile[:12]):
-                self.assertIs(stand_aus_zeile(zeile), OhneStand.OHNE_STAND)
-
-    def test_sitzung_aus_nutzlast_umgebung_oder_vorgabe(self) -> None:
-        umgebung = {"CLAUDE_SESSION_ID": "umgebung"}
-        faelle: tuple[tuple[str, dict[str, str], str], ...] = (
-            ('{"session_id": "nutzlast"}', umgebung, "nutzlast"),
-            ('{"session_id": 5}', umgebung, "umgebung"),
-            ("kaputt", {}, "default"),
-        )
-        for nutzlast, gesetzt, erwartet in faelle:
-            with self.subTest(erwartet):
-                aufruf = Hookaufruf.new(json_lesen(nutzlast), gesetzt)
-                self.assertEqual(aufruf.sitzung.kennung, erwartet)
+    # Then
+    assert ergebnis is erwartet
 
 
-class Aufrufregel(unittest.TestCase):
-    """Hinweise nach Zahl der Aufrufe."""
+def test_aufrufe_beginnen_an_der_obergrenze_neu() -> None:
+    # Given
+    obergrenze = aufrufe(1_000_000)
 
-    def test_schwelle_dann_je_abstand(self) -> None:
-        einstellungen = Aufrufeinstellungen.new(aufrufe(3), aufrufe(2))
-        self.assertIs(aufrufhinweis(aufrufe(1), einstellungen), Stille.STILLE)
-        self.assertIsInstance(aufrufhinweis(aufrufe(3), einstellungen), SchwelleErreicht)
-        self.assertIs(aufrufhinweis(aufrufe(4), einstellungen), Stille.STILLE)
-        self.assertIsInstance(aufrufhinweis(aufrufe(5), einstellungen), Zwischenstand)
+    # When
+    naechster = obergrenze.naechster()
 
-    def test_ohne_abstand_nur_ein_hinweis(self) -> None:
-        einstellungen = Aufrufeinstellungen.new(aufrufe(3), Aus.AUS)
-        self.assertIsInstance(aufrufhinweis(aufrufe(3), einstellungen), SchwelleErreicht)
-        self.assertIs(aufrufhinweis(aufrufe(5), einstellungen), Stille.STILLE)
+    # Then
+    assert naechster == Aufrufe.erster()
 
 
-class Anwendungsfall(unittest.TestCase):
-    """Ganze Läufe in einem eigenen Ordner."""
+def test_sitzung_ist_sicher_im_dateinamen() -> None:
+    # Given
+    eingabe = "../a b/ä-1_x"
 
-    def setUp(self) -> None:
-        ordner = tempfile.TemporaryDirectory()
-        self.addCleanup(ordner.cleanup)
-        self.ordner = Path(ordner.name)
-        self.transkript = self.ordner / "transkript.jsonl"
+    # When
+    sitzung = Sitzung.new(eingabe)
 
-    def lauf(self, *zeilen: str, ordner: Path | None = None) -> Bilanz:
-        """Ein Aufruf mit diesem Transkript und den Vorgaben."""
-        self.transkript.write_text("\n".join(zeilen))
-        sitzung = Sitzung.new("test")
-        assert isinstance(sitzung, Sitzung)
-        return erinnern(
-            Transkript(self.transkript),
-            Zustandsdateien(ordner or self.ordner, sitzung),
-            einstellungen_lesen({}, KeinJson.KEIN_JSON),
-        )
-
-    def test_je_stufe_eine_erinnerung_und_nach_compact_wieder(self) -> None:
-        verlauf = (
-            (150_000, False),
-            (160_000, True),
-            (170_000, False),
-            (20_000, False),
-            (165_000, True),
-        )
-        for menge, erinnert in verlauf:
-            with self.subTest(menge):
-                hinweise = self.lauf(antwort(menge)).hinweise
-                voll = KontextVoll.new(tokens(menge), Kontextfenster.KLEIN)
-                self.assertEqual(hinweise, (voll,) if erinnert else ())
-
-    def test_grosses_fenster(self) -> None:
-        for modell, menge in (("opus[1m]", 180_000), ("opus", 210_000)):
-            with self.subTest(modell):
-                self.assertEqual(self.lauf(antwort(menge, modell)).hinweise, ())
-        voll = KontextVoll.new(tokens(250_000), Kontextfenster.GROSS)
-        self.assertEqual(self.lauf(antwort(250_000)).hinweise, (voll,))
-
-    def test_die_letzte_antwort_zaehlt(self) -> None:
-        self.assertEqual(self.lauf(antwort(190_000), antwort(5), '{"type": "user"}').hinweise, ())
-
-    def test_ohne_gedaechtnis_kein_hinweis_aber_eine_stoerung(self) -> None:
-        bilanz = self.lauf(antwort(190_000), ordner=self.ordner / "fehlt")
-        self.assertEqual(bilanz.hinweise, ())
-        self.assertIn(SchreibFehler, [type(stoerung) for stoerung in bilanz.stoerungen])
-
-    def test_beim_ersten_aufruf_verschwinden_nur_alte_zustandsdateien(self) -> None:
-        alt = time.time() - 15 * 24 * 60 * 60
-        for name in ("claude-tool-count-alt", "claude-context-bucket-alt", "fremd"):
-            (self.ordner / name).write_text("1")
-            os.utime(self.ordner / name, (alt, alt))
-        (self.ordner / "claude-tool-count-neu").write_text("1")
-        self.lauf()
-        self.assertEqual(
-            {pfad.name for pfad in self.ordner.iterdir()},
-            {"claude-tool-count-neu", "claude-tool-count-test", "fremd", "transkript.jsonl"},
-        )
+    # Then
+    assert isinstance(sitzung, Sitzung)
+    assert sitzung.kennung == "ab-1_x"
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_sitzung_ohne_erlaubte_zeichen_scheitert() -> None:
+    # Given
+    eingabe = "../"
+
+    # When
+    sitzung = Sitzung.new(eingabe)
+
+    # Then
+    assert sitzung is SitzungFehler.OHNE_KENNUNG
+
+
+def test_datei_gilt_vor_vorgabe() -> None:
+    # Given
+    datei = json_lesen('{"compact_threshold": 7}')
+
+    # When
+    gelesen = einstellungen_lesen({}, datei)
+
+    # Then
+    assert gelesen.aufrufe.schwelle == aufrufe(7)
+
+
+def test_umgebung_gilt_vor_datei() -> None:
+    # Given
+    datei = json_lesen('{"compact_threshold": 7}')
+    umgebung = {"COMPACT_THRESHOLD": "9"}
+
+    # When
+    gelesen = einstellungen_lesen(umgebung, datei)
+
+    # Then
+    assert gelesen.aufrufe.schwelle == aufrufe(9)
+
+
+def test_ungueltiger_wert_der_datei_weicht_der_vorgabe() -> None:
+    # Given
+    datei = json_lesen('{"compact_state_ttl_days": "kaputt"}')
+
+    # When
+    gelesen = einstellungen_lesen({}, datei)
+
+    # Then
+    assert gelesen.aufbewahrung == Tage.aufbewahrung()
+
+
+@pytest.mark.parametrize(
+    "ungueltig", ["", "0", "-1", "x", "10001", pytest.param("9" * 5000, id="5000_ziffern")]
+)
+def test_ungueltiger_wert_der_umgebung_weicht_der_datei(ungueltig: str) -> None:
+    # Given
+    datei = json_lesen('{"compact_threshold": 7}')
+    umgebung = {"COMPACT_THRESHOLD": ungueltig}
+
+    # When
+    gelesen = einstellungen_lesen(umgebung, datei)
+
+    # Then
+    assert gelesen.aufrufe.schwelle == aufrufe(7)
+
+
+@pytest.mark.parametrize("fenster", Kontextfenster)
+def test_null_schaltet_die_kontextschwelle_ab(fenster: Kontextfenster) -> None:
+    # Given
+    umgebung = {"COMPACT_CONTEXT_THRESHOLD": "0"}
+
+    # When
+    gelesen = einstellungen_lesen(umgebung, KeinJson.KEIN_JSON)
+
+    # Then
+    assert gelesen.kontext.schwelle(fenster) is Aus.AUS
+
+
+@pytest.mark.parametrize(
+    ("modell", "art"),
+    [
+        pytest.param({}, Modellart.OHNE_ANGABE, id="ohne_modell"),
+        pytest.param({"model": "opus[1M]"}, Modellart.MIT_GROSSEM_FENSTER, id="grosses_fenster"),
+    ],
+)
+def test_zeile_mit_verbrauch_ergibt_einen_stand(modell: dict[str, str], art: Modellart) -> None:
+    # Given
+    verbrauch = {"input_tokens": 1, "cache_read_input_tokens": 2}
+    zeile = json.dumps({"usage": verbrauch, **modell})
+
+    # When
+    stand = stand_aus_zeile(zeile)
+
+    # Then
+    assert stand == Kontextstand.new(tokens(3), art)
+
+
+@pytest.mark.parametrize(
+    "zeile",
+    [
+        "",
+        "{",
+        "[]",
+        "null",
+        '{"usage": 1}',
+        '{"usage": {}}',
+        pytest.param("[" * 100_000, id="tief_verschachtelt"),
+    ],
+)
+def test_zeile_ohne_verbrauch_ergibt_keinen_stand(zeile: str) -> None:
+    # Given: zeile
+
+    # When
+    stand = stand_aus_zeile(zeile)
+
+    # Then
+    assert stand is OhneStand.OHNE_STAND
+
+
+@pytest.mark.parametrize(
+    ("nutzlast", "umgebung", "erwartet"),
+    [
+        ('{"session_id": "nutzlast"}', {"CLAUDE_SESSION_ID": "umgebung"}, "nutzlast"),
+        ('{"session_id": 5}', {"CLAUDE_SESSION_ID": "umgebung"}, "umgebung"),
+        ("kaputt", {}, "default"),
+    ],
+    ids=["nutzlast", "umgebung", "vorgabe"],
+)
+def test_sitzung_aus_nutzlast_umgebung_oder_vorgabe(
+    nutzlast: str, umgebung: dict[str, str], erwartet: str
+) -> None:
+    # Given
+    gelesen = json_lesen(nutzlast)
+
+    # When
+    aufruf = Hookaufruf.new(gelesen, umgebung)
+
+    # Then
+    assert aufruf.sitzung.kennung == erwartet
+
+
+@pytest.mark.parametrize(
+    ("anzahl", "erwartet"),
+    [(1, Stille), (3, SchwelleErreicht), (4, Stille), (5, Zwischenstand)],
+)
+def test_hinweis_an_der_schwelle_und_dann_je_abstand(anzahl: int, erwartet: type) -> None:
+    # Given
+    einstellungen = Aufrufeinstellungen.new(aufrufe(3), aufrufe(2))
+
+    # When
+    hinweis = aufrufhinweis(aufrufe(anzahl), einstellungen)
+
+    # Then
+    assert isinstance(hinweis, erwartet)
+
+
+@pytest.mark.parametrize(("anzahl", "erwartet"), [(3, SchwelleErreicht), (5, Stille)])
+def test_ohne_abstand_nur_der_hinweis_an_der_schwelle(anzahl: int, erwartet: type) -> None:
+    # Given
+    einstellungen = Aufrufeinstellungen.new(aufrufe(3), Aus.AUS)
+
+    # When
+    hinweis = aufrufhinweis(aufrufe(anzahl), einstellungen)
+
+    # Then
+    assert isinstance(hinweis, erwartet)
+
+
+@pytest.mark.parametrize(
+    ("vorher", "menge"),
+    [
+        pytest.param((150_000,), 160_000, id="schwelle_erreicht"),
+        pytest.param((160_000, 170_000, 20_000), 165_000, id="nach_compact_wieder"),
+    ],
+)
+def test_neue_stufe_erinnert(tmp_path: Path, vorher: tuple[int, ...], menge: int) -> None:
+    # Given
+    for frueher in vorher:
+        lauf(tmp_path, antwort(frueher))
+
+    # When
+    bilanz = lauf(tmp_path, antwort(menge))
+
+    # Then
+    assert bilanz.hinweise == (KontextVoll.new(tokens(menge), Kontextfenster.KLEIN),)
+
+
+@pytest.mark.parametrize(
+    ("vorher", "menge"),
+    [
+        pytest.param((), 150_000, id="unter_der_schwelle"),
+        pytest.param((160_000,), 170_000, id="gleiche_stufe"),
+        pytest.param((160_000,), 20_000, id="nach_compact"),
+    ],
+)
+def test_ohne_neue_stufe_bleibt_es_still(
+    tmp_path: Path, vorher: tuple[int, ...], menge: int
+) -> None:
+    # Given
+    for frueher in vorher:
+        lauf(tmp_path, antwort(frueher))
+
+    # When
+    bilanz = lauf(tmp_path, antwort(menge))
+
+    # Then
+    assert bilanz.hinweise == ()
+
+
+@pytest.mark.parametrize(
+    ("modell", "menge"),
+    [
+        pytest.param("opus[1m]", 180_000, id="am_modell_erkannt"),
+        pytest.param("opus", 210_000, id="an_der_menge_erkannt"),
+    ],
+)
+def test_grosses_fenster_erinnert_spaeter(tmp_path: Path, modell: str, menge: int) -> None:
+    # Given
+    zeile = antwort(menge, modell)
+
+    # When
+    bilanz = lauf(tmp_path, zeile)
+
+    # Then
+    assert bilanz.hinweise == ()
+
+
+def test_grosses_fenster_erinnert_an_seiner_schwelle(tmp_path: Path) -> None:
+    # Given
+    zeile = antwort(250_000)
+
+    # When
+    bilanz = lauf(tmp_path, zeile)
+
+    # Then
+    assert bilanz.hinweise == (KontextVoll.new(tokens(250_000), Kontextfenster.GROSS),)
+
+
+def test_die_letzte_antwort_zaehlt(tmp_path: Path) -> None:
+    # Given
+    zeilen = (antwort(190_000), antwort(5), '{"type": "user"}')
+
+    # When
+    bilanz = lauf(tmp_path, *zeilen)
+
+    # Then
+    assert bilanz.hinweise == ()
+
+
+def test_ohne_gedaechtnis_kein_hinweis_aber_eine_stoerung(tmp_path: Path) -> None:
+    # Given
+    fehlt = tmp_path / "fehlt"
+
+    # When
+    bilanz = lauf(tmp_path, antwort(190_000), zustand=fehlt)
+
+    # Then
+    assert bilanz.hinweise == ()
+    assert SchreibFehler in [type(stoerung) for stoerung in bilanz.stoerungen]
+
+
+def test_beim_ersten_aufruf_verschwinden_nur_alte_zustandsdateien(tmp_path: Path) -> None:
+    # Given
+    alt = time.time() - 15 * 24 * 60 * 60
+    for name in ("claude-tool-count-alt", "claude-context-bucket-alt", "fremd"):
+        (tmp_path / name).write_text("1")
+        os.utime(tmp_path / name, (alt, alt))
+    (tmp_path / "claude-tool-count-neu").write_text("1")
+
+    # When
+    lauf(tmp_path)
+
+    # Then
+    assert {pfad.name for pfad in tmp_path.iterdir()} == {
+        "claude-tool-count-neu",
+        "claude-tool-count-test",
+        "fremd",
+        "transkript.jsonl",
+    }
