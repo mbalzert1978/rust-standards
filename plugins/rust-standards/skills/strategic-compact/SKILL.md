@@ -39,6 +39,7 @@ Tool count alone is a weak proxy for window pressure: a few large file reads or 
 
 ## Hook Setup
 
+The script needs [uv](https://docs.astral.sh/uv/), which fetches Python 3.13 if it is missing.
 The hook is off by default. To turn it on, add it to your `~/.claude/settings.json`. As part of the
 `rust-standards` plugin the script is not under `.claude/skills/`: point the command at a local
 clone of the `rust-standards` repo (here `~/src/rust-standards`), so the path survives plugin updates.
@@ -49,11 +50,11 @@ clone of the `rust-standards` repo (here `~/src/rust-standards`), so the path su
     "PreToolUse": [
       {
         "matcher": "Edit",
-        "hooks": [{ "type": "command", "command": "python3 ~/src/rust-standards/plugins/rust-standards/skills/strategic-compact/scripts/suggest_compact.py" }]
+        "hooks": [{ "type": "command", "command": "uv run --script ~/src/rust-standards/plugins/rust-standards/skills/strategic-compact/scripts/suggest_compact.py" }]
       },
       {
         "matcher": "Write",
-        "hooks": [{ "type": "command", "command": "python3 ~/src/rust-standards/plugins/rust-standards/skills/strategic-compact/scripts/suggest_compact.py" }]
+        "hooks": [{ "type": "command", "command": "uv run --script ~/src/rust-standards/plugins/rust-standards/skills/strategic-compact/scripts/suggest_compact.py" }]
       }
     ]
   }
@@ -73,7 +74,9 @@ The numeric defaults live in the sibling `config.json`, so you can tune them wit
 | `compact_state_ttl_days` | 14 | Days before stale per-session state files in the temp dir are swept |
 | `compact_tool_repeat_interval` | 25 | Tool calls between repeat tool-count suggestions after the first |
 
-The script loads `config.json` with the standard library only and falls back to these built-in defaults if the file is missing or unreadable.
+In `config.json`, `0` turns off a context threshold, the repeat after `compact_context_interval` or the repeat after
+`compact_tool_repeat_interval`. The script uses the standard library only. A missing file, or a
+value that is not a valid number for its key, falls back to the built-in default.
 
 Each setting can also be overridden per session via an environment variable, which takes precedence over `config.json` (env var > `config.json` > built-in fallback):
 - `COMPACT_THRESHOLD` — overrides `compact_threshold`

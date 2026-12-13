@@ -3,7 +3,8 @@
 Zentrale Standards für alle Rust-Repos: Architektur, Aufbau der Typen, Specs, ADRs, Fachsprache und
 die Claude-Code-Skills dazu. Das Repo ist ein **Claude-Code-Plugin-Marketplace** mit einem Plugin,
 `rust-standards`. Neue Repos legst du aus der Vorlage
-[`rust-vorlage`](https://github.com/mbalzert1978/rust-vorlage) an; sie bindet dieses Plugin ein.
+[`rust-vorlage`](https://github.com/mbalzert1978/rust-vorlage) an, am einfachsten mit
+`/rust-standards:neues-repo`; die Vorlage bindet dieses Plugin ein.
 
 ## Einbinden
 
@@ -28,6 +29,7 @@ Installation dann beim ersten Öffnen selbst an.
 
 | Skill | Wofür |
 |---|---|
+| `neues-repo` | Neues Repo aus `rust-vorlage` anlegen, Name und Ziel eintragen, prüfen |
 | `rust-architektur` | Kern mit Ports und Adaptern im Cargo-Workspace, Abhängigkeiten nach innen, Kern nach Fachteilen |
 | `rust-typen` | Records, `enum`s, ein Typ je Datei, Fabrik `new`, Kommentare, Lints |
 | `specs` | Angenommen / Wenn / Dann mit IDs, Spec → Test → Code |
@@ -59,4 +61,8 @@ dieses Repos.
 plugins/rust-standards/
   .claude-plugin/plugin.json
   skills/<name>/SKILL.md
+pytest.ini
 ```
+
+Die Python-Skripte der Skills haben Tests (pytest, Aufbau Given / When / Then). Start im
+Wurzelordner: `uvx --python 3.13 pytest`.
