@@ -1,12 +1,13 @@
 """Der Wortlaut der Ergebnisse für den Menschen."""
 
 from dataclasses import dataclass
-from typing import Self
+from typing import Self, assert_never
 
 from .erfolg import Eingerichtet
 from .fehler import (
+    AufrufFehler,
     DateiLeer,
-    Fehler,
+    EingabeFehler,
     Fundlage,
     LeseFehler,
     NameFehler,
@@ -18,7 +19,7 @@ from .vorlagendatei import Vorlagendatei
 
 _TRENNER = ", "
 
-_UNGUELTIG: dict[NameFehler | ZielFehler, str] = {
+_UNGUELTIG: dict[EingabeFehler, str] = {
     NameFehler.KEIN_SNAKE_CASE: "Der Name muss snake_case sein, etwa mein_projekt",
     NameFehler.VERGEBEN: "Der Name geht nicht: Vorlage, Rust oder Cargo benutzen ihn schon",
     ZielFehler.LEER: "Das Ziel ist leer",
@@ -37,7 +38,7 @@ class Meldung:
     text: str
 
     @classmethod
-    def new(cls, ergebnis: Eingerichtet | Fehler) -> Self:
+    def new(cls, ergebnis: Eingerichtet | AufrufFehler) -> Self:
         """Der Satz zu diesem Ergebnis."""
         match ergebnis:
             case Eingerichtet.EINGERICHTET:
@@ -53,3 +54,5 @@ class Meldung:
                 return cls(f"{datei.value} ist nicht lesbar: {ursache.text}")
             case SchreibFehler(datei=datei, ursache=ursache):
                 return cls(f"{datei.value} wurde nicht geschrieben: {ursache.text}")
+            case _:
+                assert_never(ergebnis)

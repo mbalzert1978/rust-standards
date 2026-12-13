@@ -13,6 +13,7 @@ from einrichtung import (
     Fundlage,
     Geschrieben,
     Klon,
+    LadeFehler,
     LeseFehler,
     Meldung,
     NameFehler,
@@ -50,7 +51,7 @@ class Speicher:
         self.dateien = dict(dateien)
         self._gesperrt = gesperrt
 
-    def lesen(self, datei: Vorlagendatei) -> Textdatei | DateiLeer | LeseFehler:
+    def lesen(self, datei: Vorlagendatei) -> Textdatei | LadeFehler:
         """Die Datei mit ihrem Text."""
         if datei not in self.dateien:
             return LeseFehler.new(datei, URSACHE)

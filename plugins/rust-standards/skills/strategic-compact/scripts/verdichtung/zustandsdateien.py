@@ -2,8 +2,10 @@
 
 import time
 from pathlib import Path
+from typing import assert_never
 
 from .aufrufe import Aufrufe
+from .grenzen import ZahlFehler
 from .sitzung import Sitzung
 from .stoerung import AufraeumFehler, Gemerkt, SchreibFehler, Ursache
 from .stufe import Erinnerungsstand, Scharf, Stufe
@@ -28,11 +30,14 @@ class Zustandsdateien:
 
     def naechster_aufruf(self) -> Aufrufe:
         """Fehlt die Datei oder ist sie kaputt, beginnt die Zählung."""
-        match Aufrufe.new(_zahl_lesen(self._aufrufe)):
-            case Aufrufe() as bisher:
+        bisher = Aufrufe.new(_zahl_lesen(self._aufrufe))
+        match bisher:
+            case Aufrufe():
                 return bisher.naechster()
-            case _:
+            case ZahlFehler():
                 return Aufrufe.erster()
+            case _:
+                assert_never(bisher)
 
     def aufrufe_merken(self, aufrufe: Aufrufe) -> Gemerkt | SchreibFehler:
         """Schreibt die Zahl der Aufrufe."""
@@ -40,11 +45,14 @@ class Zustandsdateien:
 
     def letzte_erinnerung(self) -> Erinnerungsstand:
         """Fehlt die Datei oder ist sie kaputt, wurde noch nicht erinnert."""
-        match Stufe.new(_zahl_lesen(self._stufe)):
-            case Stufe() as stufe:
+        stufe = Stufe.new(_zahl_lesen(self._stufe))
+        match stufe:
+            case Stufe():
                 return stufe
-            case _:
+            case ZahlFehler():
                 return Scharf.SCHARF
+            case _:
+                assert_never(stufe)
 
     def erinnerung_merken(self, stand: Erinnerungsstand) -> Gemerkt | SchreibFehler:
         """Schreibt die Stufe."""
@@ -53,6 +61,8 @@ class Zustandsdateien:
                 return _schreiben(self._stufe, _SCHARF)
             case Stufe(nummer=nummer):
                 return _schreiben(self._stufe, str(nummer))
+            case _:
+                assert_never(stand)
 
     def aufraeumen(self, aufbewahrung: Tage) -> tuple[AufraeumFehler, ...]:
         """Löscht Zustandsdateien anderer Sitzungen, die älter sind als die Aufbewahrung."""

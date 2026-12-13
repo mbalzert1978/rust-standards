@@ -1,9 +1,9 @@
 """Eine Anzahl Werkzeugaufrufe."""
 
 from dataclasses import dataclass
-from typing import Self
+from typing import Self, assert_never
 
-from .grenzen import ZahlFehler
+from .grenzen import Aus, ZahlFehler
 
 _HOECHSTENS = 1_000_000
 
@@ -40,8 +40,14 @@ class Aufrufe:
 
     def naechster(self) -> Self:
         """Einer mehr; an der Obergrenze beginnt die Zählung neu."""
-        match type(self).new(self.anzahl + 1):
+        mehr = type(self).new(self.anzahl + 1)
+        match mehr:
+            case Aufrufe():
+                return mehr
             case ZahlFehler():
                 return self.erster()
-            case mehr:
-                return mehr
+            case _:
+                assert_never(mehr)
+
+
+type Aufrufgrenze = Aufrufe | Aus

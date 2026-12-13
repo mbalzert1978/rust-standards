@@ -52,4 +52,5 @@ class Zwischenstand:
         return cls(aufrufe)
 
 
-type Hinweis = KontextVoll | SchwelleErreicht | Zwischenstand
+type Aufrufhinweis = SchwelleErreicht | Zwischenstand
+type Hinweis = KontextVoll | Aufrufhinweis

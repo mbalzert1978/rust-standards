@@ -1,7 +1,7 @@
 """Anwendungsfall: einen Werkzeugaufruf zählen und bei Bedarf an `/compact` erinnern."""
 
 from dataclasses import dataclass
-from typing import Self
+from typing import Self, assert_never
 
 from .aufruf_regel import aufrufhinweis
 from .aufrufe import Aufrufe
@@ -9,10 +9,13 @@ from .einstellungen import Einstellungen, Kontexteinstellungen
 from .gedaechtnis import Gedaechtnis
 from .hinweis import Hinweis, KontextVoll, SchwelleErreicht, Stille, Zwischenstand
 from .kontext_regel import Erinnern, Schaerfen, kontextschritt
-from .kontextstand import OhneStand
+from .kontextstand import Kontextstand, OhneStand
 from .protokoll import Protokoll
 from .stoerung import AufraeumFehler, Gemerkt, SchreibFehler, Stoerung
 from .stufe import Scharf
+
+type Kontextergebnis = KontextVoll | Stille | Gemerkt | SchreibFehler
+type Schrittergebnis = Hinweis | Stille | Gemerkt | Stoerung
 
 
 @dataclass(frozen=True)
@@ -23,7 +26,7 @@ class Bilanz:
     stoerungen: tuple[Stoerung, ...]
 
     @classmethod
-    def new(cls, ergebnisse: tuple[Hinweis | Stoerung | Gemerkt | Stille, ...]) -> Self:
+    def new(cls, ergebnisse: tuple[Schrittergebnis, ...]) -> Self:
         """Sortiert die Ergebnisse der Schritte."""
         return cls(
             tuple(
@@ -60,21 +63,33 @@ def erinnern(
 
 def _kontext_pruefen(
     protokoll: Protokoll, gedaechtnis: Gedaechtnis, einstellungen: Kontexteinstellungen
-) -> KontextVoll | Stille | Gemerkt | SchreibFehler:
+) -> Kontextergebnis:
     """Ein Hinweis kommt nur, wenn die Stufe gemerkt ist; sonst käme er bei jedem Aufruf."""
-    match protokoll.letzter_stand():
+    stand = protokoll.letzter_stand()
+    match stand:
         case OhneStand.OHNE_STAND:
             return Stille.STILLE
-        case stand:
+        case Kontextstand():
             schritt = kontextschritt(stand, einstellungen, gedaechtnis.letzte_erinnerung())
+        case _:
+            assert_never(stand)
     match schritt:
         case Stille.STILLE:
-            return Stille.STILLE
+            return schritt
         case Schaerfen.SCHAERFEN:
             return gedaechtnis.erinnerung_merken(Scharf.SCHARF)
-        case Erinnern(stufe=stufe, hinweis=hinweis):
-            match gedaechtnis.erinnerung_merken(stufe):
-                case Gemerkt.GEMERKT:
-                    return hinweis
-                case fehler:
-                    return fehler
+        case Erinnern():
+            return _merken_und_hinweisen(schritt, gedaechtnis)
+        case _:
+            assert_never(schritt)
+
+
+def _merken_und_hinweisen(schritt: Erinnern, gedaechtnis: Gedaechtnis) -> Kontextergebnis:
+    gemerkt = gedaechtnis.erinnerung_merken(schritt.stufe)
+    match gemerkt:
+        case Gemerkt.GEMERKT:
+            return schritt.hinweis
+        case SchreibFehler():
+            return gemerkt
+        case _:
+            assert_never(gemerkt)

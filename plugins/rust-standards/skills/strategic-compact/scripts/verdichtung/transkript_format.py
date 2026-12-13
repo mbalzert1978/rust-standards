@@ -1,6 +1,9 @@
 """Format: eine Zeile des Transkripts als Kontextstand."""
 
-from .json_format import Json, json_lesen
+from typing import assert_never
+
+from .grenzen import ZahlFehler
+from .json_format import Json, KeinJson, json_lesen
 from .kontextstand import Kontextstand, Modellart, OhneStand
 from .tokens import Tokens
 
@@ -12,29 +15,38 @@ def stand_aus_zeile(zeile: str) -> Kontextstand | OhneStand:
     """Der Stand, den ein Eintrag mit `usage` nennt."""
     eintrag = json_lesen(zeile)
     match eintrag:
-        case {"message": {"usage": dict() as verbrauch}} | {"usage": dict() as verbrauch}:
-            tokens = Tokens.new(sum(_zahl(verbrauch.get(name)) for name in _SUMMANDEN))
-        case _:
+        case dict():
+            return _stand(eintrag)
+        case list() | str() | int() | float() | None | KeinJson.KEIN_JSON:
             return OhneStand.OHNE_STAND
+        case _:
+            assert_never(eintrag)
+
+
+def _stand(eintrag: dict[str, Json]) -> Kontextstand | OhneStand:
+    """Verbrauch und Modell stehen in der Nachricht, sonst direkt im Eintrag."""
+    nachricht = _objekt(eintrag.get("message"))
+    verbrauch = _objekt(nachricht.get("usage")) or _objekt(eintrag.get("usage"))
+    modell = nachricht.get("model") or eintrag.get("model")
+    tokens = Tokens.new(sum(_zahl(verbrauch.get(name)) for name in _SUMMANDEN))
     match tokens:
         case Tokens():
-            return Kontextstand.new(tokens, _modellart(eintrag))
-        case _:
+            return Kontextstand.new(tokens, _modellart(modell))
+        case ZahlFehler():
             return OhneStand.OHNE_STAND
+        case _:
+            assert_never(tokens)
+
+
+def _objekt(wert: Json) -> dict[str, Json]:
+    return wert if isinstance(wert, dict) else {}
 
 
 def _zahl(wert: Json) -> int:
     return wert if isinstance(wert, int) else 0
 
 
-def _modellart(eintrag: object) -> Modellart:
-    match eintrag:
-        case {"message": {"model": str() as modell}} if modell:
-            pass
-        case {"model": str() as modell}:
-            pass
-        case _:
-            return Modellart.OHNE_ANGABE
-    if _MARKE_GROSSES_FENSTER in modell.lower():
+def _modellart(modell: Json) -> Modellart:
+    if isinstance(modell, str) and _MARKE_GROSSES_FENSTER in modell.lower():
         return Modellart.MIT_GROSSEM_FENSTER
     return Modellart.OHNE_ANGABE

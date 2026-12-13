@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Self
 
-from .grenzen import ZahlFehler
+from .grenzen import Aus, ZahlFehler
 
 _HOECHSTENS = 1_000_000_000
 
@@ -37,3 +37,6 @@ class Tokens:
     def abstand(cls) -> Self:
         """Vorgabe: Wachstum bis zur nächsten Erinnerung."""
         return cls(60_000)
+
+
+type Tokengrenze = Tokens | Aus

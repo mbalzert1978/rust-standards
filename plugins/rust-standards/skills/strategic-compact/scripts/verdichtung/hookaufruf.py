@@ -5,10 +5,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Thread
-from typing import Self
+from typing import Self, assert_never
 
 from .json_format import Json, KeinJson, json_lesen
-from .sitzung import Sitzung
+from .sitzung import Sitzung, SitzungFehler
 
 _STDIN = 0
 _BLOCK = 65_536
@@ -35,12 +35,15 @@ class Hookaufruf:
 
 
 def _sitzung(*kandidaten: Json) -> Sitzung:
-    for kandidat in kandidaten:
-        match Sitzung.new(kandidat) if isinstance(kandidat, str) else None:
-            case Sitzung() as sitzung:
+    for text in (kandidat for kandidat in kandidaten if isinstance(kandidat, str)):
+        sitzung = Sitzung.new(text)
+        match sitzung:
+            case Sitzung():
                 return sitzung
-            case _:
+            case SitzungFehler.OHNE_KENNUNG:
                 continue
+            case _:
+                assert_never(sitzung)
     return Sitzung.unbenannt()
 
 

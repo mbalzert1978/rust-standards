@@ -2,10 +2,10 @@
 
 from dataclasses import dataclass
 from enum import Enum, auto
-from typing import Self
+from typing import Self, assert_never
 
 from .grenzen import Aus, ZahlFehler
-from .tokens import Tokens
+from .tokens import Tokengrenze, Tokens
 
 _HOECHSTENS = 1_000_000
 
@@ -32,7 +32,7 @@ class Stufe:
         return cls(nummer)
 
     @classmethod
-    def erreicht(cls, tokens: Tokens, schwelle: Tokens, abstand: Tokens | Aus) -> Self | Scharf:
+    def erreicht(cls, tokens: Tokens, schwelle: Tokens, abstand: Tokengrenze) -> Self | Scharf:
         """Die Stufe zu dieser Menge; ohne Abstand gibt es nur Stufe 0."""
         if tokens < schwelle:
             return Scharf.SCHARF
@@ -42,6 +42,8 @@ class Stufe:
             case Tokens():
                 ueber = tokens.anzahl - schwelle.anzahl
                 return cls(min(ueber // abstand.anzahl, _HOECHSTENS))
+            case _:
+                assert_never(abstand)
 
 
 type Erinnerungsstand = Stufe | Scharf

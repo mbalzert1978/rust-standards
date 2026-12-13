@@ -82,4 +82,9 @@ class SchreibFehler:
         return cls(datei, ursache)
 
 
-type Fehler = NameFehler | ZielFehler | PlatzhalterFehler | DateiLeer | LeseFehler | SchreibFehler
+type EingabeFehler = NameFehler | ZielFehler
+type LadeFehler = DateiLeer | LeseFehler
+type EintragFehler = PlatzhalterFehler | DateiLeer
+type FuellFehler = EintragFehler | LadeFehler
+type Fehler = FuellFehler | SchreibFehler
+type AufrufFehler = EingabeFehler | Fehler

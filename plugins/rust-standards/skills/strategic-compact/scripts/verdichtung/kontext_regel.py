@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from enum import Enum, auto
-from typing import Self
+from typing import Self, assert_never
 
 from .einstellungen import Kontexteinstellungen
 from .grenzen import Aus
@@ -10,6 +10,7 @@ from .hinweis import KontextVoll, Stille
 from .kontextfenster import Kontextfenster
 from .kontextstand import Kontextstand
 from .stufe import Erinnerungsstand, Scharf, Stufe
+from .tokens import Tokens
 
 
 class Schaerfen(Enum):
@@ -39,17 +40,20 @@ def kontextschritt(
 ) -> Kontextschritt:
     """Erinnert je Stufe einmal und schärft neu, sobald der Kontext unter die Schwelle fällt."""
     fenster = Kontextfenster.new(stand)
-    match einstellungen.schwelle(fenster):
+    schwelle = einstellungen.schwelle(fenster)
+    match schwelle:
         case Aus.AUS:
             return Stille.STILLE
-        case schwelle:
+        case Tokens():
             jetzt = Stufe.erreicht(stand.tokens, schwelle, einstellungen.abstand)
-    match jetzt, zuletzt:
-        case Scharf(), Stufe():
-            return Schaerfen.SCHAERFEN
-        case Stufe() as neu, Stufe() as alt if neu > alt:
-            return Erinnern.new(neu, KontextVoll.new(stand.tokens, fenster))
-        case Stufe() as neu, Scharf():
-            return Erinnern.new(neu, KontextVoll.new(stand.tokens, fenster))
         case _:
-            return Stille.STILLE
+            assert_never(schwelle)
+    match jetzt:
+        case Scharf.SCHARF:
+            return Stille.STILLE if zuletzt is Scharf.SCHARF else Schaerfen.SCHAERFEN
+        case Stufe():
+            if isinstance(zuletzt, Stufe) and jetzt <= zuletzt:
+                return Stille.STILLE
+            return Erinnern.new(jetzt, KontextVoll.new(stand.tokens, fenster))
+        case _:
+            assert_never(jetzt)

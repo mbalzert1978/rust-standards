@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+from typing import assert_never
 
 from .kontextstand import Kontextstand, OhneStand
 from .transkript_format import stand_aus_zeile
@@ -19,11 +20,14 @@ class Transkript:
     def letzter_stand(self) -> Kontextstand | OhneStand:
         """Sucht vom Ende her; ein unlesbares Transkript nennt keinen Stand."""
         for zeile in reversed(self._letzte_zeilen()):
-            match stand_aus_zeile(zeile):
-                case Kontextstand() as stand:
+            stand = stand_aus_zeile(zeile)
+            match stand:
+                case Kontextstand():
                     return stand
                 case OhneStand.OHNE_STAND:
                     continue
+                case _:
+                    assert_never(stand)
         return OhneStand.OHNE_STAND
 
     def _letzte_zeilen(self) -> list[str]:

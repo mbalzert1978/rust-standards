@@ -1,6 +1,8 @@
 """Regel: ein Projekt an der Stelle eines Platzhalters in eine Datei eintragen."""
 
-from .fehler import DateiLeer, Fundlage, PlatzhalterFehler
+from typing import assert_never
+
+from .fehler import EintragFehler, Fundlage, PlatzhalterFehler
 from .platzhalter import Platzhalter
 from .projekt import Projekt
 from .textdatei import Textdatei
@@ -11,16 +13,20 @@ _ENDE_DES_ZIELS = ">"
 
 def eintragen(
     projekt: Projekt, platzhalter: Platzhalter, vorher: Textdatei
-) -> Textdatei | PlatzhalterFehler | DateiLeer:
+) -> Textdatei | EintragFehler:
     """Die Datei mit dem Wert des Projekts; was in der Zeile dahinter steht, bleibt."""
     zeilen = vorher.text.split(_UMBRUCH)
-    match [nr for nr, zeile in enumerate(zeilen) if zeile.startswith(platzhalter.value)]:
+    treffer = [nr for nr, zeile in enumerate(zeilen) if zeile.startswith(platzhalter.value)]
+    match treffer:
         case [nr]:
             rest = zeilen[nr].removeprefix(platzhalter.value)
         case []:
             return PlatzhalterFehler.new(vorher.datei, platzhalter, Fundlage.FEHLT)
-        case _:
+        case [_, _, *_]:
             return PlatzhalterFehler.new(vorher.datei, platzhalter, Fundlage.MEHRFACH)
+        case _:
+            # mypy rechnet bei Listen nicht mit der Länge, darum hier kein assert_never.
+            raise AssertionError(f"unreachable: {treffer}")
 
     match platzhalter:
         case Platzhalter.TITEL:
@@ -32,4 +38,6 @@ def eintragen(
             if not ende:
                 return PlatzhalterFehler.new(vorher.datei, platzhalter, Fundlage.FEHLT)
             zeilen[nr] = f"{projekt.ziel.text}{dahinter}"
+        case _:
+            assert_never(platzhalter)
     return Textdatei.new(vorher.datei, _UMBRUCH.join(zeilen))

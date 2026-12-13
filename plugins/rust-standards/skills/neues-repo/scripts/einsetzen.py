@@ -8,15 +8,20 @@ import sys
 from argparse import ArgumentParser, Namespace
 from enum import IntEnum
 from pathlib import Path
+from typing import assert_never
 
 from einrichtung import (
+    AufrufFehler,
+    DateiLeer,
     Eingerichtet,
-    Fehler,
     Klon,
+    LeseFehler,
     Meldung,
     NameFehler,
+    PlatzhalterFehler,
     Projekt,
     RepoName,
+    SchreibFehler,
     Ziel,
     ZielFehler,
     einrichten,
@@ -41,18 +46,24 @@ def argumente() -> Namespace:
     return parser.parse_args()
 
 
-def ausfuehren(roh: Namespace) -> Eingerichtet | Fehler:
+def ausfuehren(roh: Namespace) -> Eingerichtet | AufrufFehler:
     """Baut das Projekt und richtet den Klon ein."""
-    match RepoName.new(roh.name):
-        case NameFehler() as name_fehler:
-            return name_fehler
-        case name:
+    name = RepoName.new(roh.name)
+    ziel = Ziel.new(roh.ziel)
+    match name:
+        case NameFehler():
+            return name
+        case RepoName():
             pass
-    match Ziel.new(roh.ziel):
-        case ZielFehler() as ziel_fehler:
-            return ziel_fehler
-        case ziel:
+        case _:
+            assert_never(name)
+    match ziel:
+        case ZielFehler():
+            return ziel
+        case Ziel():
             return einrichten(Projekt.new(name, ziel), Klon(roh.repo))
+        case _:
+            assert_never(ziel)
 
 
 def main() -> Ende:
@@ -63,9 +74,18 @@ def main() -> Ende:
         case Eingerichtet.EINGERICHTET:
             print(meldung.text)
             return Ende.FERTIG
-        case _:
+        case (
+            NameFehler()
+            | ZielFehler()
+            | PlatzhalterFehler()
+            | DateiLeer()
+            | LeseFehler()
+            | SchreibFehler()
+        ):
             print(f"Fehler: {meldung.text}", file=sys.stderr)
             return Ende.FEHLGESCHLAGEN
+        case _:
+            assert_never(ergebnis)
 
 
 if __name__ == "__main__":

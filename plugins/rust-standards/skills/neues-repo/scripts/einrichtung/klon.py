@@ -7,7 +7,7 @@ Werte.
 from pathlib import Path
 
 from .erfolg import Geschrieben
-from .fehler import DateiLeer, LeseFehler, SchreibFehler
+from .fehler import LadeFehler, LeseFehler, SchreibFehler
 from .textdatei import Textdatei
 from .ursache import Ursache
 from .vorlagendatei import Vorlagendatei
@@ -21,7 +21,7 @@ class Klon:
     def __init__(self, ordner: Path) -> None:
         self._ordner = ordner
 
-    def lesen(self, datei: Vorlagendatei) -> Textdatei | DateiLeer | LeseFehler:
+    def lesen(self, datei: Vorlagendatei) -> Textdatei | LadeFehler:
         """Die Datei mit ihrem Text."""
         try:
             text = (self._ordner / datei.value).read_text(encoding=_KODIERUNG)

@@ -5,6 +5,7 @@ Nur JSON auf stdout mit `additionalContext` erreicht das Modell; stderr landet i
 
 import json
 import sys
+from typing import assert_never
 
 from .erinnern import Bilanz
 from .hinweis import Hinweis, KontextVoll, SchwelleErreicht, Zwischenstand
@@ -51,6 +52,8 @@ def _hinweis(hinweis: Hinweis) -> str:
                 f"{_PRAEFIX} {aufrufe.anzahl} tool calls - "
                 "good checkpoint for /compact if context is stale"
             )
+        case _:
+            assert_never(hinweis)
 
 
 def _stoerung(stoerung: Stoerung) -> str:
@@ -59,3 +62,5 @@ def _stoerung(stoerung: Stoerung) -> str:
             return f"{_PRAEFIX} Could not save session state: {ursache.text}"
         case AufraeumFehler(ursache=ursache):
             return f"{_PRAEFIX} Could not prune old session state: {ursache.text}"
+        case _:
+            assert_never(stoerung)
