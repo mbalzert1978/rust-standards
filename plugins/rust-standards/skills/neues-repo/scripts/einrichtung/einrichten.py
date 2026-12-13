@@ -1,60 +1,53 @@
 """Anwendungsfall: ein Projekt in den Klon der Vorlage eintragen."""
 
 from .ablage import Ablage
-from .dateitext import Dateitext
-from .ergebnis import Eingerichtet, Geschrieben
-from .ersetzung import Ersetzung
-from .fehler import DateiNichtGeschrieben, DateiUnlesbar, PlatzhalterUnklar
-from .fuellen import fuellen
+from .eintragen import eintragen
+from .erfolg import Eingerichtet, Geschrieben
+from .fehler import DateiLeer, LeseFehler, PlatzhalterFehler, SchreibFehler
 from .liesmich import liesmich
+from .platzhalter import Platzhalter
 from .projekt import Projekt
-from .vorlage import im_dokument, im_manifest
+from .textdatei import Textdatei
 from .vorlagendatei import Vorlagendatei
 
 
 def einrichten(
     projekt: Projekt, ablage: Ablage
-) -> Eingerichtet | PlatzhalterUnklar | DateiUnlesbar | DateiNichtGeschrieben:
+) -> Eingerichtet | PlatzhalterFehler | DateiLeer | LeseFehler | SchreibFehler:
     """Füllt alle Dateien; geschrieben wird erst, wenn jeder Platzhalter gefunden ist."""
-    texte: dict[Vorlagendatei, Dateitext] = {}
+    gefuellt: list[Textdatei] = []
     for datei in Vorlagendatei:
-        match _neuer_text(datei, projekt, ablage):
-            case Dateitext() as text:
-                texte[datei] = text
+        match _fuellen(datei, projekt, ablage):
+            case Textdatei() as textdatei:
+                gefuellt.append(textdatei)
             case fehler:
                 return fehler
-    return _alle_schreiben(texte, ablage)
+    for textdatei in gefuellt:
+        match ablage.schreiben(textdatei):
+            case Geschrieben.GESCHRIEBEN:
+                continue
+            case schreibfehler:
+                return schreibfehler
+    return Eingerichtet.EINGERICHTET
 
 
-def _neuer_text(
+def _fuellen(
     datei: Vorlagendatei, projekt: Projekt, ablage: Ablage
-) -> Dateitext | PlatzhalterUnklar | DateiUnlesbar:
+) -> Textdatei | PlatzhalterFehler | DateiLeer | LeseFehler:
+    platzhalter: tuple[Platzhalter, ...]
     match datei:
-        case Vorlagendatei.CLAUDE | Vorlagendatei.CONTEXT:
-            return _gefuellt(datei, im_dokument(projekt), ablage)
-        case Vorlagendatei.CARGO_TOML | Vorlagendatei.CARGO_LOCK:
-            return _gefuellt(datei, im_manifest(projekt), ablage)
         case Vorlagendatei.README:
             return liesmich(projekt)
+        case Vorlagendatei.CLAUDE | Vorlagendatei.CONTEXT:
+            platzhalter = (Platzhalter.TITEL, Platzhalter.ZIEL)
+        case Vorlagendatei.CARGO_TOML | Vorlagendatei.CARGO_LOCK:
+            platzhalter = (Platzhalter.CRATE,)
 
-
-def _gefuellt(
-    datei: Vorlagendatei, ersetzungen: tuple[Ersetzung, ...], ablage: Ablage
-) -> Dateitext | PlatzhalterUnklar | DateiUnlesbar:
-    match ablage.lesen(datei):
-        case Dateitext() as text:
-            return fuellen(datei, text, ersetzungen)
-        case fehler:
-            return fehler
-
-
-def _alle_schreiben(
-    texte: dict[Vorlagendatei, Dateitext], ablage: Ablage
-) -> Eingerichtet | DateiNichtGeschrieben:
-    for datei, text in texte.items():
-        match ablage.schreiben(datei, text):
-            case Geschrieben():
-                continue
+    ergebnis: Textdatei | PlatzhalterFehler | DateiLeer | LeseFehler = ablage.lesen(datei)
+    for stelle in platzhalter:
+        match ergebnis:
+            case Textdatei() as textdatei:
+                ergebnis = eintragen(projekt, stelle, textdatei)
             case fehler:
                 return fehler
-    return Eingerichtet.new(tuple(texte))
+    return ergebnis

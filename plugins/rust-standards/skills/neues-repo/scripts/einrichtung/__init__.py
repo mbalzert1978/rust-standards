@@ -1,48 +1,48 @@
 """Richtet einen frischen Klon von rust-vorlage für ein Projekt ein."""
 
 from .ablage import Ablage
-from .dateitext import Dateitext
-from .eingabe import Eingabe
 from .einrichten import einrichten
-from .ergebnis import Eingerichtet, Geschrieben
+from .erfolg import Eingerichtet, Geschrieben
 from .fehler import (
-    DateiNichtGeschrieben,
-    DateiUnlesbar,
+    DateiLeer,
     Fehler,
     Fundlage,
-    Namensgrund,
-    NameUngueltig,
-    PlatzhalterUnklar,
-    Ursache,
-    ZielLeer,
+    LeseFehler,
+    NameFehler,
+    PlatzhalterFehler,
+    SchreibFehler,
+    ZielFehler,
 )
 from .klon import Klon
 from .meldung import Meldung
+from .platzhalter import Platzhalter
 from .projekt import Projekt
 from .repo_name import RepoName
+from .textdatei import Textdatei
+from .ursache import Ursache
 from .vorlagendatei import Vorlagendatei
 from .ziel import Ziel
 
 __all__ = [
     "Ablage",
-    "DateiNichtGeschrieben",
-    "DateiUnlesbar",
-    "Dateitext",
-    "Eingabe",
+    "DateiLeer",
     "Eingerichtet",
     "Fehler",
     "Fundlage",
     "Geschrieben",
     "Klon",
+    "LeseFehler",
     "Meldung",
-    "NameUngueltig",
-    "Namensgrund",
-    "PlatzhalterUnklar",
+    "NameFehler",
+    "Platzhalter",
+    "PlatzhalterFehler",
     "Projekt",
     "RepoName",
+    "SchreibFehler",
+    "Textdatei",
     "Ursache",
     "Vorlagendatei",
     "Ziel",
-    "ZielLeer",
+    "ZielFehler",
     "einrichten",
 ]

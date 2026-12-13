@@ -4,9 +4,9 @@ from dataclasses import dataclass
 from string import ascii_lowercase, digits
 from typing import Self
 
-from .eingabe import Eingabe
-from .fehler import Namensgrund, NameUngueltig
+from .fehler import NameFehler
 
+_WORTTRENNER = "_"
 _BUCHSTABEN = frozenset(ascii_lowercase)
 _ZEICHEN = _BUCHSTABEN | frozenset(digits)
 
@@ -34,12 +34,12 @@ class RepoName:
     text: str
 
     @classmethod
-    def new(cls, eingabe: Eingabe) -> Self | NameUngueltig:
+    def new(cls, text: str) -> Self | NameFehler:
         """Prüft Form und Belegung."""
-        woerter = eingabe.text.split("_")
-        beginnt_mit_buchstabe = eingabe.text[:1] in _BUCHSTABEN
+        woerter = text.split(_WORTTRENNER)
+        beginnt_mit_buchstabe = text[:1] in _BUCHSTABEN
         if not beginnt_mit_buchstabe or not all(w and _ZEICHEN.issuperset(w) for w in woerter):
-            return NameUngueltig.new(eingabe, Namensgrund.KEIN_SNAKE_CASE)
-        if eingabe.text in _VERGEBEN:
-            return NameUngueltig.new(eingabe, Namensgrund.VERGEBEN)
-        return cls(eingabe.text)
+            return NameFehler.KEIN_SNAKE_CASE
+        if text in _VERGEBEN:
+            return NameFehler.VERGEBEN
+        return cls(text)

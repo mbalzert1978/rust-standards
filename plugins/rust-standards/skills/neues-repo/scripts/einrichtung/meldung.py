@@ -3,64 +3,53 @@
 from dataclasses import dataclass
 from typing import Self
 
-from .ergebnis import Eingerichtet
+from .erfolg import Eingerichtet
 from .fehler import (
-    DateiNichtGeschrieben,
-    DateiUnlesbar,
+    DateiLeer,
     Fehler,
     Fundlage,
-    Namensgrund,
-    NameUngueltig,
-    PlatzhalterUnklar,
-    ZielLeer,
+    LeseFehler,
+    NameFehler,
+    PlatzhalterFehler,
+    SchreibFehler,
+    ZielFehler,
 )
-from .platzhalter import GanzeZeile, Platzhalter, Zeilenanfang
+from .vorlagendatei import Vorlagendatei
 
+_TRENNER = ", "
 
-@dataclass(frozen=True)
-class Meldung:
-    """Ein Satz ohne Punkt am Ende."""
-
-    text: str
-
-    @classmethod
-    def new(cls, text: str) -> Self:
-        """Übernimmt den Satz unverändert."""
-        return cls(text)
-
-    @classmethod
-    def zu(cls, ergebnis: Eingerichtet | Fehler) -> Self:
-        """Der Satz zu diesem Ergebnis."""
-        match ergebnis:
-            case Eingerichtet(dateien=dateien):
-                return cls.new("Geschrieben: " + ", ".join(str(datei.value) for datei in dateien))
-            case NameUngueltig(eingabe=eingabe, grund=grund):
-                return cls.new(f"Name {eingabe.text!r} geht nicht: {_NAMENSGRUND[grund]}")
-            case ZielLeer():
-                return cls.new("Das Ziel ist leer")
-            case PlatzhalterUnklar(datei=datei, platzhalter=platzhalter, lage=lage):
-                stelle = _stelle(platzhalter)
-                return cls.new(f"{datei.value}: Platzhalter {stelle!r} {_FUNDLAGE[lage]}")
-            case DateiUnlesbar(datei=datei, ursache=ursache):
-                return cls.new(f"{datei.value} ist nicht lesbar: {ursache.text}")
-            case DateiNichtGeschrieben(datei=datei, ursache=ursache):
-                return cls.new(f"{datei.value} wurde nicht geschrieben: {ursache.text}")
-
-
-_NAMENSGRUND = {
-    Namensgrund.KEIN_SNAKE_CASE: "er muss snake_case sein, etwa mein_projekt",
-    Namensgrund.VERGEBEN: "Vorlage, Rust oder Cargo benutzen ihn schon",
+_UNGUELTIG: dict[NameFehler | ZielFehler, str] = {
+    NameFehler.KEIN_SNAKE_CASE: "Der Name muss snake_case sein, etwa mein_projekt",
+    NameFehler.VERGEBEN: "Der Name geht nicht: Vorlage, Rust oder Cargo benutzen ihn schon",
+    ZielFehler.LEER: "Das Ziel ist leer",
+    ZielFehler.STEUERZEICHEN: "Das Ziel enthält Steuerzeichen",
 }
-
 _FUNDLAGE = {
     Fundlage.FEHLT: "fehlt",
     Fundlage.MEHRFACH: "steht mehrfach da",
 }
 
 
-def _stelle(platzhalter: Platzhalter) -> str:
-    match platzhalter:
-        case GanzeZeile(zeile=zeile):
-            return zeile.text
-        case Zeilenanfang(beginn=beginn, ende=ende):
-            return f"{beginn.text}…{ende.text}"
+@dataclass(frozen=True)
+class Meldung:
+    """Ein Satz ohne Punkt am Ende; er entsteht nur aus einem Ergebnis, nie aus freiem Text."""
+
+    text: str
+
+    @classmethod
+    def new(cls, ergebnis: Eingerichtet | Fehler) -> Self:
+        """Der Satz zu diesem Ergebnis."""
+        match ergebnis:
+            case Eingerichtet.EINGERICHTET:
+                dateien = _TRENNER.join(str(datei.value) for datei in Vorlagendatei)
+                return cls(f"Geschrieben: {dateien}")
+            case NameFehler() | ZielFehler() as fehler:
+                return cls(_UNGUELTIG[fehler])
+            case PlatzhalterFehler(datei=datei, platzhalter=platzhalter, lage=lage):
+                return cls(f"{datei.value}: Platzhalter {platzhalter.value!r} {_FUNDLAGE[lage]}")
+            case DateiLeer(datei=datei):
+                return cls(f"{datei.value} ist leer")
+            case LeseFehler(datei=datei, ursache=ursache):
+                return cls(f"{datei.value} ist nicht lesbar: {ursache.text}")
+            case SchreibFehler(datei=datei, ursache=ursache):
+                return cls(f"{datei.value} wurde nicht geschrieben: {ursache.text}")

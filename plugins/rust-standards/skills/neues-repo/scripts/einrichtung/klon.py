@@ -6,10 +6,13 @@ Werte.
 
 from pathlib import Path
 
-from .dateitext import Dateitext
-from .ergebnis import Geschrieben
-from .fehler import DateiNichtGeschrieben, DateiUnlesbar, Ursache
+from .erfolg import Geschrieben
+from .fehler import DateiLeer, LeseFehler, SchreibFehler
+from .textdatei import Textdatei
+from .ursache import Ursache
 from .vorlagendatei import Vorlagendatei
+
+_KODIERUNG = "utf-8"
 
 
 class Klon:
@@ -18,19 +21,19 @@ class Klon:
     def __init__(self, ordner: Path) -> None:
         self._ordner = ordner
 
-    def lesen(self, datei: Vorlagendatei) -> Dateitext | DateiUnlesbar:
-        """Der Text der Datei."""
+    def lesen(self, datei: Vorlagendatei) -> Textdatei | DateiLeer | LeseFehler:
+        """Die Datei mit ihrem Text."""
         try:
-            return Dateitext.aus_text((self._ordner / datei.value).read_text(encoding="utf-8"))
+            text = (self._ordner / datei.value).read_text(encoding=_KODIERUNG)
         except (OSError, UnicodeError) as fehler:
-            return DateiUnlesbar.new(datei, Ursache.new(str(fehler)))
+            return LeseFehler.new(datei, Ursache.new(fehler))
+        return Textdatei.new(datei, text)
 
-    def schreiben(
-        self, datei: Vorlagendatei, text: Dateitext
-    ) -> Geschrieben | DateiNichtGeschrieben:
+    def schreiben(self, textdatei: Textdatei) -> Geschrieben | SchreibFehler:
         """Ersetzt den Text der Datei."""
+        pfad = self._ordner / textdatei.datei.value
         try:
-            (self._ordner / datei.value).write_text(str(text), encoding="utf-8")
+            pfad.write_text(textdatei.text, encoding=_KODIERUNG)
         except (OSError, UnicodeError) as fehler:
-            return DateiNichtGeschrieben.new(datei, Ursache.new(str(fehler)))
-        return Geschrieben.new(datei)
+            return SchreibFehler.new(textdatei.datei, Ursache.new(fehler))
+        return Geschrieben.GESCHRIEBEN

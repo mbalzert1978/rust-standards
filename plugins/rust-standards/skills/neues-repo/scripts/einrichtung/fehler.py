@@ -1,19 +1,26 @@
-"""Was beim Einrichten scheitern kann, als Union mit einem Record je Fall."""
+"""Was beim Einrichten scheitern kann, als Union mit einem Typ je Fall."""
 
 from dataclasses import dataclass
 from enum import Enum, auto
 from typing import Self
 
-from .eingabe import Eingabe
 from .platzhalter import Platzhalter
+from .ursache import Ursache
 from .vorlagendatei import Vorlagendatei
 
 
-class Namensgrund(Enum):
-    """Warum ein Name nicht geht."""
+class NameFehler(Enum):
+    """Warum ein Text nicht als Name eines Repos und einer Crate taugt."""
 
     KEIN_SNAKE_CASE = auto()
     VERGEBEN = auto()
+
+
+class ZielFehler(Enum):
+    """Warum ein Text nicht als Ziel taugt."""
+
+    LEER = auto()
+    STEUERZEICHEN = auto()
 
 
 class Fundlage(Enum):
@@ -24,42 +31,7 @@ class Fundlage(Enum):
 
 
 @dataclass(frozen=True)
-class Ursache:
-    """Die Meldung des Systems."""
-
-    text: str
-
-    @classmethod
-    def new(cls, text: str) -> Self:
-        """Übernimmt die Meldung unverändert."""
-        return cls(text)
-
-
-@dataclass(frozen=True)
-class NameUngueltig:
-    """Die Eingabe taugt nicht als Name eines Repos und einer Crate."""
-
-    eingabe: Eingabe
-    grund: Namensgrund
-
-    @classmethod
-    def new(cls, eingabe: Eingabe, grund: Namensgrund) -> Self:
-        """Die abgelehnte Eingabe und der Grund."""
-        return cls(eingabe, grund)
-
-
-@dataclass(frozen=True)
-class ZielLeer:
-    """Das Ziel enthält keinen Text."""
-
-    @classmethod
-    def new(cls) -> Self:
-        """Der Fall trägt keine Daten."""
-        return cls()
-
-
-@dataclass(frozen=True)
-class PlatzhalterUnklar:
+class PlatzhalterFehler:
     """Ein Platzhalter steht nicht genau einmal in seiner Datei."""
 
     datei: Vorlagendatei
@@ -73,7 +45,19 @@ class PlatzhalterUnklar:
 
 
 @dataclass(frozen=True)
-class DateiUnlesbar:
+class DateiLeer:
+    """Eine Datei enthält keinen Text."""
+
+    datei: Vorlagendatei
+
+    @classmethod
+    def new(cls, datei: Vorlagendatei) -> Self:
+        """Welche Datei."""
+        return cls(datei)
+
+
+@dataclass(frozen=True)
+class LeseFehler:
     """Eine Datei fehlt oder lässt sich nicht lesen."""
 
     datei: Vorlagendatei
@@ -86,7 +70,7 @@ class DateiUnlesbar:
 
 
 @dataclass(frozen=True)
-class DateiNichtGeschrieben:
+class SchreibFehler:
     """Eine Datei ließ sich nicht schreiben."""
 
     datei: Vorlagendatei
@@ -98,4 +82,4 @@ class DateiNichtGeschrieben:
         return cls(datei, ursache)
 
 
-type Fehler = NameUngueltig | ZielLeer | PlatzhalterUnklar | DateiUnlesbar | DateiNichtGeschrieben
+type Fehler = NameFehler | ZielFehler | PlatzhalterFehler | DateiLeer | LeseFehler | SchreibFehler
